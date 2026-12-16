@@ -9,7 +9,6 @@ import requests
 import io
 import gc
 import socket
-import resource
 import signal
 import json
 import asyncio
@@ -19,14 +18,18 @@ import urllib.parse
 from collections import deque
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
-from PIL import Image, ImageDraw, ImageFont, ImageOps, ImageEnhance
-from dashboard import dashboard_config, dashboard_defaults, dashboard_registry, dashboard_widgets
+from types import SimpleNamespace
+from PIL import Image, ImageDraw, ImageOps, ImageEnhance
+from dashboard import dashboard_config, dashboard_defaults, dashboard_registry, dashboard_widgets, presentation
 from logging.handlers import RotatingFileHandler
 
 # --- SYSTEM LIMITS ---
 try:
+    import resource
     soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
     resource.setrlimit(resource.RLIMIT_NOFILE, (hard, hard))
+except ImportError:
+    pass  # Offline previews can also run on Windows.
 except Exception as e:
     print(f"Failed to set rlimit: {e}")
 
@@ -63,6 +66,8 @@ WIDGET_SLOTS = {
     for slot_name, slot in dashboard_defaults.DEFAULT_WIDGET_SLOTS.items()
 }
 ACTIVE_PROFILE = 'home'
+DISPLAY = {}
+house_renderer = None
 SCREEN_REGIONS = dashboard_defaults.DEFAULT_REGIONS.copy()
 WIDGET_REFRESH = dict(dashboard_defaults.DEFAULT_REFRESH)
 def widget_slot_can_show(widget_id):
@@ -121,14 +126,53 @@ GITHUB_CONF = {
     'REPOSITORIES': []
 }
 
-def apply_dashboard_config():
+def select_layout(config, now, profile=None):
+    """Switch the view without restarting background workers or the panel."""
+    global ACTIVE_PROFILE, DISPLAY, SCREEN_REGIONS, WIDGET_REFRESH, WIDGET_SLOTS
+    DISPLAY = config.get('display') or {}
+    SCREEN_REGIONS = config.get('regions', dashboard_defaults.DEFAULT_REGIONS)
+    WIDGET_REFRESH = config.get('refresh', dashboard_defaults.DEFAULT_REFRESH)
+    ACTIVE_PROFILE = profile or presentation.profile_at(config, now)
+    WIDGET_SLOTS = config['profiles'][ACTIVE_PROFILE]['slots']
+
+
+def _config_stamp():
+    try:
+        info = os.stat(dashboard_config.config_path(BASE_DIR))
+        return (info.st_ino, info.st_mtime_ns, info.st_size)
+    except OSError:
+        return None
+
+
+def _live_layout(now):
+    global _runtime_config, _runtime_stamp
+    stamp = _config_stamp()
+    if stamp is not None and stamp != _runtime_stamp:
+        # A configurator save uses atomic replacement. If a manual edit is
+        # incomplete, continue showing the last usable configuration.
+        try:
+            with open(dashboard_config.config_path(BASE_DIR), encoding='utf-8') as src:
+                raw = json.load(src)
+            if not isinstance(raw, dict):
+                raise ValueError('Expected a configuration object')
+            _runtime_config = dashboard_config.merge_config(raw, dashboard_defaults.dashboard_config_defaults())
+            _runtime_stamp = stamp
+        except (OSError, TypeError, ValueError):
+            logging.warning('Could not reload the layout. Keeping the last valid settings.')
+    select_layout(_runtime_config, now)
+
+
+def apply_dashboard_config(config=None):
     global LOCATION_LAT, LOCATION_LON
     global ENABLE_STRAVA, ENABLE_BAMBU, ENABLE_ROBOROCK, ENABLE_ANTIGRAVITY
     global ENABLE_CLAUDE, ENABLE_OPENAI, ENABLE_SPOTIFY
     global ENABLE_CALENDAR, ENABLE_HOMEASSISTANT, ENABLE_GITHUB
-    global WIDGET_SLOTS, ACTIVE_PROFILE, SCREEN_REGIONS, WIDGET_REFRESH
+    global _runtime_config, _runtime_stamp
 
-    config = dashboard_config.load_config(BASE_DIR, dashboard_defaults.dashboard_config_defaults())
+    if config is None:
+        _runtime_stamp = _config_stamp()
+        config = dashboard_config.load_config(BASE_DIR, dashboard_defaults.dashboard_config_defaults())
+        _runtime_config = config
 
     LOCATION_LAT = config['location']['lat']
     LOCATION_LON = config['location']['lon']
@@ -179,20 +223,7 @@ def apply_dashboard_config():
         'REPOSITORIES': config['integrations']['github']['repositories']
     })
 
-    ACTIVE_PROFILE = config.get('active_profile', 'home')
-    SCREEN_REGIONS = config.get('regions', dashboard_defaults.DEFAULT_REGIONS)
-    WIDGET_REFRESH = config.get('refresh', dashboard_defaults.DEFAULT_REFRESH)
-
-    WIDGET_SLOTS = {
-        slot_name: {
-            'widgets': tuple(slot.get('widgets', ())),
-            'rotate': dashboard_config.bool_value(slot.get('rotate'), False),
-            'seconds': dashboard_config.int_value(
-                slot.get('seconds'), 300, minimum=30, maximum=86400
-            )
-        }
-        for slot_name, slot in config['slots'].items()
-    }
+    select_layout(config, time.time())
 
 
 apply_dashboard_config()
@@ -227,7 +258,7 @@ formatter = logging.Formatter('%(asctime)s - %(levelname)s - %(message)s', datef
 
 console_handler = logging.StreamHandler()
 console_handler.setFormatter(formatter)
-file_handler = RotatingFileHandler(LOG_FILE, maxBytes=1 * 1024 * 1024, backupCount=1)
+file_handler = RotatingFileHandler(LOG_FILE, maxBytes=1 * 1024 * 1024, backupCount=1, delay=True)
 file_handler.setFormatter(formatter)
 
 logger.handlers.clear()
@@ -691,12 +722,16 @@ def format_window_label(seconds):
 
 # --- AUTH & FETCH THREADS ---
 
+def _can_prompt():
+    return os.environ.get('PAPERBOARD_SERVICE') != '1' and bool(sys.stdin and sys.stdin.isatty())
+
+
 def auth_claude():
     global ENABLE_CLAUDE
     if not ENABLE_CLAUDE: return
     try:
         from dashboard import claude
-        success = claude.interactive_auth()
+        success = claude.interactive_auth() if _can_prompt() else claude.load_credentials()
         if not success:
             ENABLE_CLAUDE = False
             print("Claude widget is disabled.")
@@ -710,7 +745,7 @@ def auth_antigravity():
     if not ENABLE_ANTIGRAVITY: return
     try:
         from dashboard import antigravity
-        success = antigravity.interactive_auth()
+        success = antigravity.interactive_auth() if _can_prompt() else antigravity.load_tokens()
         if not success:
             ENABLE_ANTIGRAVITY = False
             print("Antigravity widget is disabled.")
@@ -724,11 +759,14 @@ def auth_openai():
     if not ENABLE_OPENAI: return
     try:
         from dashboard import openai_codex
-        success = openai_codex.interactive_auth({
-            'label': OPENAI_CONF.get('LABEL', 'OPENAI / CODEX'),
-            'project_ids': OPENAI_CONF.get('PROJECT_IDS', []),
-            'model_filters': OPENAI_CONF.get('MODEL_FILTERS', [])
-        })
+        if _can_prompt():
+            success = openai_codex.interactive_auth({
+                'label': OPENAI_CONF.get('LABEL', 'OPENAI / CODEX'),
+                'project_ids': OPENAI_CONF.get('PROJECT_IDS', []),
+                'model_filters': OPENAI_CONF.get('MODEL_FILTERS', [])
+            })
+        else:
+            success = openai_codex.load_codex_auth() or openai_codex.load_dashboard_credentials()
         if not success:
             ENABLE_OPENAI = False
             print("OpenAI / Codex widget is disabled.")
@@ -742,6 +780,9 @@ def auth_strava():
     if not ENABLE_STRAVA: return
 
     if os.path.exists(STRAVA_CONF['TOKEN_FILE']):
+        return
+    if not _can_prompt():
+        ENABLE_STRAVA = False
         return
 
     print("\n--- STRAVA CONFIGURATION REQUIRED ---")
@@ -887,6 +928,10 @@ def auth_roborock(email):
         except:
             pass
 
+    if not _can_prompt():
+        ENABLE_ROBOROCK = False
+        return None
+
     print("\n--- ROBOROCK AUTHORIZATION REQUIRED ---")
 
     async def _do_auth():
@@ -998,7 +1043,11 @@ def update_data_thread():
 
         if ENABLE_STRAVA:
             if now - data_store.last_update['strava'] > refresh_seconds('strava', 900):
-                s_data = fetch_strava_data()
+                try:
+                    s_data = fetch_strava_data()
+                except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                    logging.warning('Strava data unavailable. Check saved credentials.')
+                    s_data = None
                 if s_data:
                     with data_store.lock: data_store.strava = s_data
                 data_store.last_update['strava'] = now
@@ -1382,11 +1431,12 @@ def get_widget_slot_rects(epd):
     return dashboard_registry.runtime_region_rects(epd.width, epd.height, SCREEN_REGIONS)
 
 
-def render_screen(epd, fonts):
+def _render_widgets(epd, fonts, now_ts, state=None):
     Himage = Image.new('1', (epd.width, epd.height), 255)
     draw = ImageDraw.Draw(Himage)
 
-    state = snapshot_data_store()
+    if state is None:
+        state = snapshot_data_store()
     if state is None:
         return Himage
 
@@ -1395,8 +1445,6 @@ def render_screen(epd, fonts):
     col2_x = col_w + 20
     col3_x = col_w * 2 + 30
     slot_rects = get_widget_slot_rects(epd)
-    now_ts = time.time()
-
     dashboard_widgets.configure(
         draw_icon, draw_sparkline, get_weather_icon, time_until,
         compact_number, format_model_label, format_window_label,
@@ -1426,6 +1474,44 @@ def render_screen(epd, fonts):
 
     return Himage
 
+
+def _render_layout(epd, fonts, now, state=None):
+    family = DISPLAY.get('font', 'original')
+    if fonts is None or family != 'original':
+        fonts = presentation.fonts_for(FONT_DIR, family)
+    if ACTIVE_PROFILE == 'house' and house_renderer is not None:
+        image = house_renderer(epd, fonts)
+    else:
+        image = _render_widgets(epd, fonts, now, state)
+    return presentation.finish(image, DISPLAY)
+
+
+def render_screen(epd, fonts=None):
+    """Return the current panel image using one snapshot of display settings."""
+    now = time.time()
+    _live_layout(now)
+    return _render_layout(epd, fonts, now)
+
+
+def render_preview(config, state=None, profile=None, now=None):
+    """Render an unsaved configuration in a separate preview process.
+
+    No GPIO initialization, data fetch, authentication or service startup.
+    The preview uses the same module globals as main, so a caller in the
+    display daemon must run this function in a separate process.
+    """
+    now = time.time() if now is None else now
+    config = dashboard_config.merge_config(config, dashboard_defaults.dashboard_config_defaults())
+    apply_dashboard_config(config)
+    select_layout(config, now, profile)
+    snapshot = snapshot_data_store() or {}
+    if state is not None:
+        snapshot.update(state)
+    snapshot['now'] = datetime.fromtimestamp(now)
+    panel = SimpleNamespace(**dashboard_registry.BASE_SCREEN)
+    return _render_layout(panel, None, now, snapshot)
+
+
 # --- MAIN LOOP ---
 def main():
     auth_strava()
@@ -1446,21 +1532,6 @@ def main():
             if not PANEL_REINIT_EACH_FRAME:
                 epd.init_Part()
 
-        def load_font(name, size):
-            return ImageFont.truetype(os.path.join(FONT_DIR, name), size)
-
-        fonts = {
-            '20': load_font('Aldrich-Regular.ttc', 20),
-            '24': load_font('Aldrich-Regular.ttc', 24),
-            '28': load_font('Aldrich-Regular.ttc', 28),
-            '32': load_font('Aldrich-Regular.ttc', 32),
-            '35': load_font('Aldrich-Regular.ttc', 35),
-            '40': load_font('Aldrich-Regular.ttc', 40),
-            '60': load_font('Aldrich-Regular.ttc', 60),
-            '80': load_font('Aldrich-Regular.ttc', 80),
-            'clock': load_font('advanced_led_board-7.ttc', 180),
-        }
-
         t_data = threading.Thread(target=update_data_thread)
         t_data.daemon = True
         t_data.start()
@@ -1477,7 +1548,7 @@ def main():
             try:
                 # On the original Zero W the CPU can spend several seconds on
                 # rendering. Only the hardware transfer needs a watchdog.
-                buf = epd.getbuffer(render_screen(epd, fonts))
+                buf = epd.getbuffer(render_screen(epd))
                 refresh_counter = refresh_display(epd, buf, refresh_counter)
                 del buf
                 if refresh_counter % 10 == 0:

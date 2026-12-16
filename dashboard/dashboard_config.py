@@ -205,6 +205,9 @@ def default_config(defaults):
 
     return {
         'version': CONFIG_VERSION,
+        'display': {'mode': 'paper', 'font': 'original', 'orientation': 0,
+                    'rotation': False, 'order': list(profiles), 'interval': 10, 'start': 0, 'setup':False},
+        'house': {'paired': False, 'sensors': {}, 'labels': {'p3c': 'Printer 1', 'a1': 'Printer 2', 'ev': 'EV'}},
         'active_profile': active_profile,
         'location': {
             'lat': float_value(defaults.get('location_lat'), 44.8240855),
@@ -348,6 +351,30 @@ def merge_config(raw_config, defaults):
         config['profiles'][active_profile]['slots'] = active_slots
 
     config['slots'] = copy.deepcopy(config['profiles'][active_profile]['slots'])
+
+    display = raw_config.get('display')
+    if isinstance(display, dict):
+        prefs = config['display']
+        prefs['setup'] = bool_value(display.get('setup'),False)
+        for key, choices in [('font', ('original', 'barlow', 'aldrich', 'classic')),
+                             ('mode', ('paper', 'ink')), ('orientation', (0, 180))]:
+            if display.get(key) in choices:
+                prefs[key] = display[key]
+        order = list(dict.fromkeys(x for x in list_value(display.get('order')) if x in profiles))
+        prefs['order'] = order or [active_profile] + [key for key in profiles if key != active_profile]
+        prefs['interval'] = int_value(display.get('interval'), 10, minimum=1, maximum=1440)
+        prefs['rotation'] = bool_value(display.get('rotation'), False) and len(prefs['order']) > 1
+        prefs['start'] = int_value(display.get('start'), 0, minimum=0, maximum=2**40)
+
+    house = raw_config.get('house')
+    if isinstance(house, dict):
+        config['house']['paired'] = bool_value(house.get('paired'), False)
+        if isinstance(house.get('sensors'), dict):
+            config['house']['sensors'] = {k: v.strip() for k,v in house['sensors'].items()
+                                          if isinstance(v,str) and v.strip()}
+        if isinstance(house.get('labels'), dict):
+            for key, fallback in config['house']['labels'].items():
+                config['house']['labels'][key] = str(house['labels'].get(key) or fallback).strip()[:18] or fallback
 
     refresh = raw_config.get('refresh', raw_config.get('widget_refresh', {}))
     if isinstance(refresh, dict):

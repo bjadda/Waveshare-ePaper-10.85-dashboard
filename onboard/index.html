@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="paperboard-token" content="__TOKEN__">
+  <title>Paperboard · Connect your Pi</title>
+  <link rel="stylesheet" href="/setup.css">
+  <script src="/setup.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 40 40" width="37" height="37" aria-hidden="true">
+        <rect x="1" y="1" width="38" height="38" rx="10" fill="currentColor"/>
+        <path d="M9 25V11H26L31 16V29H9Z" fill="#f5f6f2"/>
+        <path d="M10 25L17 18 22 23 26 20 30 25Z" fill="currentColor"/>
+        <circle cx="24" cy="16" r="2.6" fill="#ea854a"/>
+      </svg>
+      Paperboard
+    </div>
+    <button type="button" id="guide" class="quiet" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+        <path d="M4 21V8L9 3H19V21Z M9 8V11 M12 6V11 M15 6V11"/>
+      </svg>
+      Prepare a card
+    </button>
+  </header>
+  <main>
+    <div class="setup">
+      <section class="control">
+        <p class="eyebrow">Raspberry Pi · 10.85″ e-paper</p>
+        <h1 id="heading">Connect your Pi</h1>
+        <p class="intro" id="intro">Use the account you created in Raspberry Pi Imager. Your Pi and computer should be on the same network.</p>
+        <form id="login" autocomplete="off">
+          <fieldset id="fields" disabled>
+            <div class="inputs">
+              <label>Hostname or IP
+                <input id="host" type="text" value="epaper.local" required maxlength="70" spellcheck="false" autocapitalize="off">
+              </label>
+              <label>Pi username
+                <input id="user" type="text" placeholder="Username" required maxlength="32" spellcheck="false" autocapitalize="off" autocomplete="off">
+              </label>
+            </div>
+            <label>SSH login
+              <select id="identity"></select>
+            </label>
+            <p class="small">Enter any password or passphrase in the setup terminal. Your key stays on this computer.</p>
+            <p id="choice" class="small"><strong>Connect</strong> opens your existing dashboard. For a new Pi or an update, choose <strong>Install &amp; connect</strong>.</p>
+            <div class="buttons">
+              <button class="primary" type="submit" value="connect">Connect <span aria-hidden="true">→</span></button>
+              <button class="secondary" id="install" type="submit" value="install">Install &amp; connect</button>
+            </div>
+          </fieldset>
+        </form>
+        <div id="working" hidden>
+          <ol>
+            <li id="find">Find your Pi</li>
+            <li id="trust">Sign in with SSH</li>
+            <li id="deploy">Install dashboard</li>
+            <li id="open">Open configurator</li>
+          </ol>
+          <div id="install-progress" hidden>
+            <progress id="meter" max="100" value="0" aria-labelledby="milestone"></progress>
+            <p id="milestone" class="small" role="status"></p>
+          </div>
+        </div>
+        <div id="connected" hidden>
+          <a class="primary" href="http://127.0.0.1:10885/" target="_blank" rel="noopener">Open configurator <span aria-hidden="true">↗</span></a>
+          <p class="small">For HTTPS access from a phone on your network, go to <strong>Device</strong> in the configurator.</p>
+          <button id="disconnect" type="button" class="secondary">Disconnect</button>
+        </div>
+        <p id="error" role="alert" hidden></p>
+      </section>
+      <aside>
+        <div class="caption"><span>Paperboard</span><span>10.85″</span></div>
+        <img src="/coast.svg" alt="Illustration of a wide e-paper display showing the sun setting over a fjord">
+        <div class="status" role="status" aria-live="polite">
+          <span class="light" aria-hidden="true"></span>
+          <div>
+            <h2 id="stage">Ready to connect</h2>
+            <p id="detail">Power on the Pi and let it join Wi-Fi. A new card takes a few minutes on first boot.</p>
+          </div>
+        </div>
+      </aside>
+    </div>
+    <footer>
+      <span>Local setup · SSH</span>
+      <span>Leave the setup terminal open while configuring.</span>
+    </footer>
+  </main>
+  <dialog id="card" aria-labelledby="card-title">
+    <form method="dialog"><button class="quiet" aria-label="Close instructions">×</button></form>
+    <p class="eyebrow">Before connecting</p>
+    <h2 id="card-title">Prepare a microSD card</h2>
+    <ol>
+      <li>Insert a spare card into your computer. In <a href="https://www.raspberrypi.com/software/" target="_blank" rel="noopener">Raspberry Pi Imager&nbsp;↗</a>, choose <strong>Raspberry Pi Zero W</strong> and <strong>Raspberry Pi OS Lite (32‑bit)</strong>. Writing erases the selected card.</li>
+      <li>Set the hostname to <strong>epaper</strong>. Create a user account and set the country and your <strong>2.4 GHz Wi-Fi</strong> details.</li>
+      <li>Enable <strong>SSH</strong> with your public key or password authentication. Write the card and eject it. Put it in the unpowered Pi and connect power.</li>
+      <li>Wait for the Pi to join Wi-Fi. On this page, enter <strong>epaper.local</strong> and your Pi username, then choose <strong>Install &amp; connect</strong>.</li>
+    </ol>
+    <p class="small">Installation uses internet access on the Pi and an account with passwordless sudo. On an existing Pi, check that <code>sudo -n true</code> succeeds. You can connect to an installed dashboard without sudo.</p>
+  </dialog>
+</body>
+</html>
