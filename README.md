@@ -1,7 +1,7 @@
 <h1 align="center">Waveshare e-Paper 10.85 Dashboard</h1>
 
 <p align="center">
-  A Raspberry Pi Zero 2W dashboard for the Waveshare 10.85-inch e-paper panel. It renders glanceable home, device, and usage data with local configuration and careful partial refreshes.
+  A Raspberry Pi Zero W or Zero 2 W dashboard for the Waveshare 10.85-inch e-paper panel. It renders glanceable home, device, and usage data with local configuration and careful partial refreshes.
 </p>
 
 <p align="center">
@@ -24,7 +24,7 @@
 
 ## What It Does
 
-- Runs on a Raspberry Pi Zero 2W with the Waveshare 10.85-inch e-paper panel.
+- Runs on a Raspberry Pi Zero W or Zero 2 W with the Waveshare 10.85-inch e-paper panel.
 - Uses a patched local driver for safer rectangular partial refreshes.
 - Lets you choose profiles, widgets, named regions, and slot rotation through a local web configurator.
 - Shows home, device, weather, usage, network, calendar, Home Assistant, GitHub, and productivity widgets.
@@ -33,19 +33,18 @@
 
 ## Install
 
-Run this on the Raspberry Pi:
+For the original single-core Zero W, use Raspberry Pi OS Lite **32-bit**. Connect the Waveshare 10.85-inch e-Paper HAT+ to the 40-pin header with the power off. Boot the Pi and run the following as your regular user with sudo access.
 
 ```bash
-curl -sSL https://raw.githubusercontent.com/bjadda/Waveshare-ePaper-10.85-dashboard/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/bjadda/Waveshare-ePaper-10.85-dashboard/main/install.sh -o install-dashboard.sh
+bash install-dashboard.sh
 ```
 
-The installer enables SPI, installs dependencies, writes `dashboard_config.json`, and creates the `epaper-dashboard` systemd service.
+Use `bash install-dashboard.sh --defaults` for a fresh install without prompts. The installer enables SPI, installs the core libraries from Raspberry Pi OS, creates a virtual environment and enables the `epaper-dashboard` service. Reboot if the SPI devices are not yet active.
 
-Hardware:
+Re-running the installer updates a clean `main` checkout at `~/dashboard` and keeps your configuration. Run it again after enabling Bambu or Roborock or adding a Gmail `token.json` to install their optional libraries.
 
-- Raspberry Pi Zero 2W
-- Waveshare 10.85-inch e-Paper HAT+
-- SPI enabled on Raspberry Pi OS
+On the original Zero W, each partial refresh resets the controller first. The Zero 2 W reuses partial mode. A stuck BUSY signal triggers a full refresh on the next cycle.
 
 ## Case And Assembly
 
@@ -54,16 +53,15 @@ Hardware:
 
 ## Configure
 
-Start the local configurator from the installed dashboard directory:
+Open an SSH tunnel from your computer, replacing the user and hostname with yours.
 
 ```bash
-cd ~/dashboard
-python3 config_server.py --host 0.0.0.0 --port 8080
+ssh -L 8080:127.0.0.1:8080 user@epaper.local "cd ~/dashboard && python3 config_server.py"
 ```
 
-Open `http://<pi-ip>:8080` from a browser on the same trusted network. The configurator writes `dashboard_config.json`, including dashboard profiles and per-region widget choices.
+Keep the SSH session open and browse to `http://127.0.0.1:8080` on your computer. The configurator can display API credentials, so keep it bound to localhost. The configurator writes `dashboard_config.json`, including dashboard profiles and per-region widget choices.
 
-Restart after saving:
+After saving, restart the service from a Pi shell.
 
 ```bash
 sudo systemctl restart epaper-dashboard
@@ -86,7 +84,7 @@ When in doubt, fall back to logs:
 - `journalctl -u epaper-dashboard -f` for systemd output.
 - `~/dashboard/dashboard.log` for the main render loop.
 - `~/dashboard/claude_monitor.log`, `~/dashboard/openai_monitor.log`, and `~/dashboard/limits.log` for usage widgets.
-- Run `python3 main.py` in the foreground when an OAuth flow or first-run prompt needs attention.
+- For interactive sign-in, stop the service first with `sudo systemctl stop epaper-dashboard`, run `~/dashboard/.venv/bin/python ~/dashboard/main.py`, then exit with Ctrl+C and restart the service.
 - Use the configurator **Debug bundle** button for a redacted zip of config shape, file status, and recent logs.
 
 ## Dashboard Ideas

@@ -17,15 +17,11 @@ import pickle
 import subprocess
 import urllib.parse
 from collections import deque
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from PIL import Image, ImageDraw, ImageFont, ImageOps, ImageEnhance
 from dashboard import dashboard_config, dashboard_defaults, dashboard_registry, dashboard_widgets
 from logging.handlers import RotatingFileHandler
-
-# --- GMAIL IMPORTS ---
-from googleapiclient.discovery import build
-from google.oauth2.credentials import Credentials
-from google.auth.transport.requests import Request
 
 # --- SYSTEM LIMITS ---
 try:
@@ -210,13 +206,14 @@ GMAIL_SCOPES = ['https://www.googleapis.com/auth/gmail.readonly']
 if os.path.exists(LIB_DIR):
     sys.path.append(LIB_DIR)
 
-try:
-    from waveshare_epd import epd10in85
-    import bambulabs_api as bl
-    from roborock.web_api import RoborockApiClient
-    from roborock.devices.device_manager import create_device_manager, UserParams
-except ImportError:
-    pass
+# Load each optional integration independently of the hardware driver.
+if ENABLE_ROBOROCK:
+    try:
+        from roborock.web_api import RoborockApiClient
+        from roborock.devices.device_manager import create_device_manager, UserParams
+    except ImportError as exc:
+        print(f"Roborock unavailable: {exc}")
+        ENABLE_ROBOROCK = False
 
 # --- LOGGING ---
 logging.getLogger("bambulabs_api").setLevel(logging.CRITICAL)
@@ -241,12 +238,55 @@ icon_cache = {}
 global_printer = None
 
 
-class HardwareTimeoutError(Exception):
-    pass
+# The single-core Zero W needs a panel reset before every partial frame.
+PANEL_REINIT_EACH_FRAME = (os.cpu_count() or 1) == 1
+
+
+def load_display_driver():
+    # Select the backend before the vendor driver allocates GPIO pins.
+    # Respect an explicit override and let gpiozero fall back on older images.
+    if not os.environ.get("GPIOZERO_PIN_FACTORY"):
+        try:
+            from gpiozero import Device
+            from gpiozero.pins.lgpio import LGPIOFactory
+            if Device.pin_factory is None:
+                Device.pin_factory = LGPIOFactory()
+        except Exception as exc:  # lgpio.error is a direct Exception subclass
+            logging.warning("lgpio unavailable, using gpiozero default: %s", exc)
+    from waveshare_epd import epd10in85
+    return epd10in85
 
 
 def timeout_handler(signum, frame):
-    raise HardwareTimeoutError("Hardware Busy-Wait Timeout")
+    raise TimeoutError("Display transfer exceeded the hardware watchdog")
+
+
+@contextmanager
+def display_watchdog(seconds):
+    signal.alarm(seconds)
+    try:
+        yield
+    finally:
+        signal.alarm(0)
+
+
+def refresh_display(epd, buf, counter):
+    if counter >= 600:
+        logging.info("Full Refresh cycle")
+        with display_watchdog(90):
+            epd.init()
+            epd.display(buf)
+            time.sleep(2)
+            if not PANEL_REINIT_EACH_FRAME:
+                epd.init_Part()
+        return 0
+
+    logging.info("Partial Refresh")
+    with display_watchdog(30):
+        if PANEL_REINIT_EACH_FRAME:
+            epd.init_Part()
+        epd.display_Partial(buf, 0, 0, epd.width, epd.height)
+    return counter + 1
 
 
 # --- ROBUST NETWORK MANAGER ---
@@ -935,6 +975,7 @@ def update_data_thread():
 
     if ENABLE_BAMBU:
         try:
+            import bambulabs_api as bl
             global_printer = bl.Printer(PRINTER_CONF['IP'], PRINTER_CONF['ACCESS_CODE'], PRINTER_CONF['SERIAL'])
         except Exception as e:
             logging.error(f"Bambu init error: {e}")
@@ -1050,6 +1091,9 @@ def update_data_thread():
             try:
                 creds = None
                 if os.path.exists(GMAIL_TOKEN_PATH):
+                    from googleapiclient.discovery import build
+                    from google.oauth2.credentials import Credentials
+                    from google.auth.transport.requests import Request
                     creds = Credentials.from_authorized_user_file(GMAIL_TOKEN_PATH, GMAIL_SCOPES)
                     if creds and creds.expired and creds.refresh_token:
                         creds.refresh(Request())
@@ -1058,8 +1102,8 @@ def update_data_thread():
                     service = build('gmail', 'v1', credentials=creds, cache_discovery=False)
                     label_info = service.users().labels().get(userId='me', id='INBOX').execute()
                     with data_store.lock: data_store.gmail_unread = label_info.get('messagesUnread', 0)
-            except:
-                pass
+            except Exception as exc:
+                logging.warning("Gmail update failed (%s)", type(exc).__name__)
             data_store.last_update['gmail'] = now
 
         if ENABLE_CALENDAR and now - data_store.last_update['calendar'] > refresh_seconds('calendar', 900):
@@ -1391,14 +1435,16 @@ def main():
     roborock_user_data = auth_roborock(ROBOROCK_CONF['EMAIL'])
 
     signal.signal(signal.SIGALRM, timeout_handler)
-    epd = None
+    epd10in85 = load_display_driver()
 
     try:
         epd = epd10in85.EPD()
-        epd.init()
-        epd.Clear()
-        time.sleep(1)
-        epd.init_Part()
+        with display_watchdog(90):
+            epd.init()
+            epd.Clear()
+            time.sleep(1)
+            if not PANEL_REINIT_EACH_FRAME:
+                epd.init_Part()
 
         def load_font(name, size):
             return ImageFont.truetype(os.path.join(FONT_DIR, name), size)
@@ -1427,45 +1473,28 @@ def main():
         refresh_counter = 0
 
         while True:
-            start_time = time.time()
+            start_time = time.monotonic()
             try:
-                signal.alarm(20)
-                image = render_screen(epd, fonts)
-                buf = epd.getbuffer(image)
-
-                if refresh_counter >= 600:
-                    logging.info("Full Refresh cycle")
-                    epd.init()
-                    epd.display(buf)
-                    time.sleep(2)
-                    epd.init_Part()
-                    refresh_counter = 0
-                else:
-                    logging.info("Partial Refresh")
-                    epd.display_Partial(buf, 0, 0, epd.width, epd.height)
-                    refresh_counter += 1
-
-                signal.alarm(0)
-                del image
+                # On the original Zero W the CPU can spend several seconds on
+                # rendering. Only the hardware transfer needs a watchdog.
+                buf = epd.getbuffer(render_screen(epd, fonts))
+                refresh_counter = refresh_display(epd, buf, refresh_counter)
                 del buf
-                if refresh_counter % 10 == 0: gc.collect()
-
-            except HardwareTimeoutError:
-                logging.critical("HARDWARE HANG DETECTED!")
-                signal.alarm(0)
-                logging.shutdown()
-                os.execv(sys.executable, ['python'] + sys.argv)
-            except OSError as e:
-                signal.alarm(0)
-                if e.errno == 24:
+                if refresh_counter % 10 == 0:
+                    gc.collect()
+            except TimeoutError:
+                logging.exception("Display timed out. Retrying with a full refresh next cycle.")
+                refresh_counter = 600
+            except OSError as exc:
+                logging.exception("Display I/O failed")
+                if exc.errno == 24:
                     os.execv(sys.executable, ['python'] + sys.argv)
-            except Exception as e:
-                signal.alarm(0)
-                logging.error(f"Unexpected error in main: {e}")
+                refresh_counter = 600
+            except Exception:
+                logging.exception("Unexpected error in main")
 
-            elapsed = time.time() - start_time
-            sleep_time = max(5, 60 - elapsed)
-            time.sleep(sleep_time)
+            elapsed = time.monotonic() - start_time
+            time.sleep(max(5, 60 - elapsed))
 
     except KeyboardInterrupt:
         try:

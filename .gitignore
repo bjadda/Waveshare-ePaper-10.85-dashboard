@@ -26,3 +26,5 @@ __pycache__/
 # Local editor/system files
 .DS_Store
 Thumbs.db
+# lgpio notification pipes
+.lgd-nfy*

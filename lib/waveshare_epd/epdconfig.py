@@ -60,9 +60,13 @@ class RaspberryPi:
         # self.GPIO_CS_M_PIN     = gpiozero.LED(self.CS_M_PIN)
         # self.GPIO_CS_M_PIN     = gpiozero.LED(self.CS_M_PIN)
         self.GPIO_PWR_PIN    = gpiozero.LED(self.PWR_PIN)
-        self.GPIO_BUSY_PIN   = gpiozero.Button(self.BUSY_PIN, pull_up = False)
-
-        
+        # ReadBusy polls the level. Button and DigitalInputDevice would also
+        # register edge callbacks, which can lag on the single-core Zero W.
+        self.GPIO_BUSY_PIN = gpiozero.InputDevice(self.BUSY_PIN, pull_up=False)
+        # SPI is opened once and kept open; module_init() may be called many
+        # times (we re-init the panel before every partial update), and
+        # re-opening an already-open spidev leaks file descriptors.
+        self._spi_opened = False
 
     def digital_write(self, pin, value):
         if pin == self.RST_PIN:
@@ -122,15 +126,19 @@ class RaspberryPi:
 
     def module_init(self, cleanup=False):
         self.GPIO_PWR_PIN.on()
-        
-        # SPI device, bus = 0, device = 0
-        self.SPI_M.open(0, 0)
-        self.SPI_M.max_speed_hz = 4000000
-        self.SPI_M.mode = 0b00
 
-        self.SPI_S.open(0, 1)
-        self.SPI_S.max_speed_hz = 4000000
-        self.SPI_S.mode = 0b00
+        # Open SPI only once, even across repeated init/init_Part calls.
+        if not self._spi_opened:
+            try:
+                for device, spi in enumerate((self.SPI_M, self.SPI_S)):
+                    spi.open(0, device)
+                    spi.max_speed_hz = 4000000
+                    spi.mode = 0b00
+            except Exception:
+                self.SPI_M.close()
+                self.SPI_S.close()
+                raise
+            self._spi_opened = True
 
         return 0
 
@@ -138,6 +146,7 @@ class RaspberryPi:
         logger.debug("spi end")
         self.SPI_M.close()
         self.SPI_S.close()
+        self._spi_opened = False
 
         self.GPIO_RST_PIN.off()
         self.GPIO_DC_PIN.off()
