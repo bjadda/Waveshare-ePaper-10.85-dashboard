@@ -59,6 +59,7 @@ def preview(config, profile):
     import main as app
     now=time.time()
     sample=cached('snapshot.json')
+    app.house_outlook=sample.get('weather',{})
     app.house_renderer=lambda epd,fonts: house_panel.draw(sample.get('home',{}),sample.get('weather',{}),
             now,config['display']['font'],config['house']['labels'])
     return app.render_preview(config,state=sample.get('stock',{}),profile=profile,now=now)
@@ -101,6 +102,9 @@ def run():
         # A House-only setup should not start unrelated polling services.
         while True:
             c=app._runtime_config
+            if c['display'].get('setup'):
+                time.sleep(2)
+                continue
             if c['active_profile']!='house' or c['display']['rotation']:
                 return stock_worker()
             time.sleep(2)
@@ -128,6 +132,7 @@ def run():
             while samples['home'].get('ts',0)//60 < int(time.time())//60 and time.monotonic()<end:
                 time.sleep(0.1)
         ts=int(time.time())
+        app.house_outlook=samples['weather']
         img=original_render(epd,fonts)
         # Pairing is explicit, expires automatically and never enters the web preview.
         saved=img
@@ -160,7 +165,7 @@ def run():
                 (RAM/'new.png').replace(RAM/'last.png')
                 dump('last.json',meta)
                 state=app.snapshot_data_store() or {}
-                keep=('weather','aqi','ping','sysload','gmail_unread','homeassistant','github','printer','calendar','crypto')
+                keep=('weather','aqi','ping','sysload','gmail_unread','gmail_connected','homeassistant','github','printer','calendar','crypto')
                 stock_data={}
                 for k in keep:
                     if k not in state: continue
@@ -179,7 +184,7 @@ def run():
     app.update_data_thread,app.fetch_homeassistant_data=stock,stock_ha
     first=(int(time.time()+13)//60+1)*60
     time.sleep(max(0,first-13-time.time()))
-    if 'house' in config['profiles']:
+    if 'house' in config['profiles'] and not config['display'].get('setup'):
         threading.Thread(target=poll,args=('weather',weather,900,0),daemon=True).start()
         if sensors:
             threading.Thread(target=poll,args=('home',read,60,first),daemon=True).start()

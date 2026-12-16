@@ -228,6 +228,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         needs_restart=any(new[k]!=old[k] for k in ('widgets','location','integrations'))
                         needs_restart=needs_restart or any(new['house'][k]!=old['house'][k] for k in ('sensors','paired'))
                         needs_restart=needs_restart or ('house' in old['profiles'])!=('house' in new['profiles'])
+                        needs_restart=needs_restart or new['display']['setup']!=old['display']['setup']
                         if needs_restart:
                             (CONTROL/'restart.request').parent.mkdir(parents=True,exist_ok=True)
                         cfg.save_config(DATA,new,DEFAULTS)

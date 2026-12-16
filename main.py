@@ -68,6 +68,7 @@ WIDGET_SLOTS = {
 ACTIVE_PROFILE = 'home'
 DISPLAY = {}
 house_renderer = None
+house_outlook = None
 SCREEN_REGIONS = dashboard_defaults.DEFAULT_REGIONS.copy()
 WIDGET_REFRESH = dict(dashboard_defaults.DEFAULT_REFRESH)
 def widget_slot_can_show(widget_id):
@@ -601,6 +602,7 @@ class DataStore:
         }
         self.printer = {'status': 'OFFLINE'}
         self.gmail_unread = 0
+        self.gmail_connected = False
         self.calendar = {'error': False, 'events': []}
         self.homeassistant = {'error': False, 'connected': False, 'entities': []}
         self.github = {'error': False, 'repos': []}
@@ -1150,7 +1152,9 @@ def update_data_thread():
                 if creds and creds.valid:
                     service = build('gmail', 'v1', credentials=creds, cache_discovery=False)
                     label_info = service.users().labels().get(userId='me', id='INBOX').execute()
-                    with data_store.lock: data_store.gmail_unread = label_info.get('messagesUnread', 0)
+                    with data_store.lock:
+                        data_store.gmail_unread = label_info.get('messagesUnread', 0)
+                        data_store.gmail_connected = True
             except Exception as exc:
                 logging.warning("Gmail update failed (%s)", type(exc).__name__)
             data_store.last_update['gmail'] = now
@@ -1369,6 +1373,7 @@ def snapshot_data_store():
             'printer': data_store.printer.copy(),
             'roborock': data_store.roborock.copy(),
             'gmail_unread': data_store.gmail_unread,
+            'gmail_connected':data_store.gmail_connected,
             'calendar': data_store.calendar.copy(),
             'homeassistant': data_store.homeassistant.copy(),
             'github': data_store.github.copy(),
@@ -1483,6 +1488,9 @@ def _render_layout(epd, fonts, now, state=None):
         image = house_renderer(epd, fonts)
     else:
         image = _render_widgets(epd, fonts, now, state)
+        if house_outlook is not None:
+            from dashboard import on_screen
+            image = on_screen.hints(image,sys.modules[__name__],state or snapshot_data_store() or {},now,house_outlook)
     return presentation.finish(image, DISPLAY)
 
 
@@ -1490,6 +1498,9 @@ def render_screen(epd, fonts=None):
     """Return the current panel image using one snapshot of display settings."""
     now = time.time()
     _live_layout(now)
+    if DISPLAY.get('setup') and house_renderer is not None:
+        from dashboard.on_screen import welcome
+        return welcome()
     return _render_layout(epd, fonts, now)
 
 

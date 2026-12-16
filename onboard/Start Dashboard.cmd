@@ -2,6 +2,10 @@
 setlocal
 title Paperboard - keep this window open
 pushd "%~dp0" || exit /b 1
+if exist "runtime\python.exe" (
+    "runtime\python.exe" -I start.py
+    goto done
+)
 py -3 -c "import sys;sys.exit(sys.version_info < (3,10))" >nul 2>&1
 if not errorlevel 1 (
     py -3 -I start.py
