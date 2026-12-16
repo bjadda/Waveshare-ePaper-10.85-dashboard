@@ -1,5 +1,12 @@
 #!/usr/bin/env bash
-set -e
+set -eo pipefail
+
+# Prompts must never consume the script when the installer is piped to bash.
+case "${1:-}" in
+  --defaults) USE_DEFAULTS=true ;;
+  "") USE_DEFAULTS=false ;;
+  *) echo "Usage: bash install.sh [--defaults]" >&2; exit 2 ;;
+esac
 
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
@@ -22,7 +29,7 @@ prompt_value() {
   local prompt="$1"
   local default="$2"
   local value
-  read -r -p "$prompt [$default]: " value
+  read -r -p "$prompt [$default]: " value </dev/tty || return 1
   if [ -z "$value" ]; then
     value="$default"
   fi
@@ -34,12 +41,12 @@ prompt_yes_no() {
   local default="$2"
   local reply
   while true; do
-    read -r -p "$prompt [$default]: " reply
+    read -r -p "$prompt [$default]: " reply </dev/tty || return 1
     reply="${reply:-$default}"
     case "${reply,,}" in
       y|yes) printf 'True'; return 0 ;;
       n|no) printf 'False'; return 0 ;;
-      *) echo "Please answer y or n." ;;
+      *) echo "Please answer y or n." >&2 ;;
     esac
   done
 }
@@ -53,15 +60,15 @@ REPO_URL="https://github.com/bjadda/Waveshare-ePaper-10.85-dashboard.git"
 INSTALL_DIR="$HOME/dashboard"
 MAIN_FILE="$INSTALL_DIR/main.py"
 CONFIG_FILE="$INSTALL_DIR/dashboard_config.json"
-REQUIREMENTS_FILE="$INSTALL_DIR/requirements.txt"
+VENV="$INSTALL_DIR/.venv"
 SERVICE_TEMPLATE="$INSTALL_DIR/systemd/epaper-dashboard.service"
 SERVICE_FILE="/etc/systemd/system/epaper-dashboard.service"
 DASH_USER="$(id -un)"
 DASH_USER_ESC="$(printf '%s' "$DASH_USER" | sed 's/[\\/&]/\\&/g')"
 
 section "Checking environment"
-if ! command -v python3 >/dev/null 2>&1; then
-  error "python3 is required but not found. Please install Python 3 first."
+if [ "$(id -u)" -eq 0 ]; then
+  error "Run as your regular Pi user. The installer uses sudo as needed."
   exit 1
 fi
 
@@ -73,15 +80,30 @@ elif [ -f /proc/device-tree/model ] && grep -q "Raspberry Pi" /proc/device-tree/
 fi
 
 if [ "$IS_RPI" = false ]; then
-  warn "This does not appear to be a Raspberry Pi. Installer will continue anyway."
+  warn "Raspberry Pi model could not be detected."
 fi
+
+section "Installing Raspberry Pi OS dependencies"
+sudo apt-get update
+sudo apt-get install -y git ca-certificates python3-venv python3-pil python3-requests \
+  python3-spidev python3-gpiozero python3-lgpio iputils-ping
 
 section "Cloning/updating repository"
 if [ -d "$INSTALL_DIR/.git" ]; then
   echo "Repository already exists at $INSTALL_DIR"
-  if ! git -C "$INSTALL_DIR" pull --ff-only; then
-    warn "Could not fast-forward pull in $INSTALL_DIR. Continuing with existing files."
+  case "$(git -C "$INSTALL_DIR" remote get-url origin)" in
+    "$REPO_URL"|"${REPO_URL%.git}"|git@github.com:bjadda/Waveshare-ePaper-10.85-dashboard.git) ;;
+    *) error "Unexpected origin at $INSTALL_DIR. Existing files were left alone."; exit 1 ;;
+  esac
+  if [ -n "$(git -C "$INSTALL_DIR" status --porcelain --untracked-files=no)" ]; then
+    error "Local edits in $INSTALL_DIR. Commit or stash them before upgrading."
+    exit 1
   fi
+  if [ "$(git -C "$INSTALL_DIR" branch --show-current)" != main ]; then
+    error "The dashboard checkout is not on main. Switch to main before upgrading."
+    exit 1
+  fi
+  git -C "$INSTALL_DIR" pull --ff-only origin main
 elif [ -d "$INSTALL_DIR" ] && [ -n "$(ls -A "$INSTALL_DIR")" ]; then
   error "$INSTALL_DIR exists and is not empty, but is not a git repository."
   exit 1
@@ -98,20 +120,10 @@ else
   warn "raspi-config not found. Please ensure SPI is enabled manually."
 fi
 
-section "Installing system dependencies"
-sudo apt update
-sudo apt install -y python3-pip python3-pil python3-numpy python3-spidev python3-gpiozero git tmux
-
-section "Installing Python dependencies"
-if [ ! -f "$REQUIREMENTS_FILE" ]; then
-  error "Expected requirements file not found: $REQUIREMENTS_FILE"
-  exit 1
-fi
-
-if ! pip3 install -r "$REQUIREMENTS_FILE"; then
-  warn "Standard pip install failed (likely due to PEP 668 on newer OS versions); retrying with --break-system-packages"
-  pip3 install --break-system-packages -r "$REQUIREMENTS_FILE"
-fi
+# Use the OS builds of Pillow and GPIO on ARMv6. Optional widget packages
+# live in a venv so pip never has to modify the system interpreter.
+python3 -m venv --system-site-packages "$VENV"
+"$VENV/bin/python" -c 'import gpiozero, lgpio, PIL, requests, spidev'
 
 section "Collecting configuration"
 if [ ! -f "$MAIN_FILE" ]; then
@@ -119,83 +131,50 @@ if [ ! -f "$MAIN_FILE" ]; then
   exit 1
 fi
 
-CURRENT_CONFIG="$(CONFIG_FILE="$CONFIG_FILE" python3 - <<'PY'
-import json
-import os
-import pathlib
-import shlex
+configure_new_dashboard() (
+  umask 077
+  echo "Set your location for weather and sunrise/sunset calculations."
+  GPS_LAT="$(prompt_value 'GPS latitude' 44.8240855)"
+  GPS_LON="$(prompt_value 'GPS longitude' 20.4934273)"
+  if ! validate_float "$GPS_LAT" || ! validate_float "$GPS_LON"; then
+    error "Latitude/longitude must be numeric values (example: 44.8240855, 20.4934273)."
+    exit 1
+  fi
 
-path = pathlib.Path(os.environ["CONFIG_FILE"])
-try:
-    config = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
-except (OSError, json.JSONDecodeError):
-    config = {}
+  echo -e "\nEnable optional widgets (y/n):"
+  ENABLE_STRAVA="$(prompt_yes_no 'Strava (activity stats)' n)"
+  ENABLE_BAMBU="$(prompt_yes_no 'Bambu Lab (3D printer status)' n)"
+  ENABLE_ROBOROCK="$(prompt_yes_no 'Roborock (vacuum status)' n)"
+  ENABLE_ANTIGRAVITY="$(prompt_yes_no 'Antigravity (usage limits)' n)"
+  ENABLE_CLAUDE="$(prompt_yes_no 'Claude (usage limits)' n)"
+  ENABLE_OPENAI="$(prompt_yes_no 'OpenAI/Codex (usage limits)' n)"
+  ENABLE_SPOTIFY="$(prompt_yes_no 'Spotify via Last.fm (now playing)' n)"
 
-location = config.get("location", {}) if isinstance(config.get("location"), dict) else {}
-widgets = config.get("widgets", {}) if isinstance(config.get("widgets"), dict) else {}
+  BAMBU_IP=""
+  BAMBU_SERIAL=""
+  BAMBU_ACCESS_CODE=""
+  ROBOROCK_EMAIL=""
+  LASTFM_API_KEY=""
+  LASTFM_USERNAME=""
 
-def yn(name):
-    return "y" if widgets.get(name, False) else "n"
+  if [ "$ENABLE_BAMBU" = "True" ]; then
+    BAMBU_IP="$(prompt_value 'Bambu printer IP address' '192.168.1.100')"
+    BAMBU_SERIAL="$(prompt_value 'Bambu printer Serial Number' '')"
+    BAMBU_ACCESS_CODE="$(prompt_value 'Bambu printer Access Code' '')"
+  fi
 
-values = {
-    "CURRENT_LAT": location.get("lat", "44.8240855"),
-    "CURRENT_LON": location.get("lon", "20.4934273"),
-    "DEF_STRAVA": yn("strava"),
-    "DEF_BAMBU": yn("bambu"),
-    "DEF_ROBOROCK": yn("roborock"),
-    "DEF_ANTIGRAVITY": yn("antigravity"),
-    "DEF_CLAUDE": yn("claude"),
-    "DEF_OPENAI": yn("openai"),
-    "DEF_SPOTIFY": yn("spotify")
-}
+  if [ "$ENABLE_ROBOROCK" = "True" ]; then
+    ROBOROCK_EMAIL="$(prompt_value 'Roborock account email' '')"
+  fi
 
-for key, value in values.items():
-    print(f"{key}={shlex.quote(str(value))}")
-PY
-)"
-eval "$CURRENT_CONFIG"
+  if [ "$ENABLE_SPOTIFY" = "True" ]; then
+    LASTFM_API_KEY="$(prompt_value 'Last.fm API Key' '')"
+    LASTFM_USERNAME="$(prompt_value 'Last.fm Username' '')"
+  fi
 
-echo "Set your location for weather and sunrise/sunset calculations."
-GPS_LAT="$(prompt_value 'GPS latitude' "${CURRENT_LAT:-44.8240855}")"
-GPS_LON="$(prompt_value 'GPS longitude' "${CURRENT_LON:-20.4934273}")"
-if ! validate_float "$GPS_LAT" || ! validate_float "$GPS_LON"; then
-  error "Latitude/longitude must be numeric values (example: 44.8240855, 20.4934273)."
-  exit 1
-fi
-
-echo -e "\nEnable optional widgets (y/n):"
-ENABLE_STRAVA="$(prompt_yes_no 'Strava (activity stats)' "$DEF_STRAVA")"
-ENABLE_BAMBU="$(prompt_yes_no 'Bambu Lab (3D printer status)' "$DEF_BAMBU")"
-ENABLE_ROBOROCK="$(prompt_yes_no 'Roborock (vacuum status)' "$DEF_ROBOROCK")"
-ENABLE_ANTIGRAVITY="$(prompt_yes_no 'Antigravity (usage limits)' "$DEF_ANTIGRAVITY")"
-ENABLE_CLAUDE="$(prompt_yes_no 'Claude (usage limits)' "$DEF_CLAUDE")"
-ENABLE_OPENAI="$(prompt_yes_no 'OpenAI/Codex (usage limits)' "$DEF_OPENAI")"
-ENABLE_SPOTIFY="$(prompt_yes_no 'Spotify via Last.fm (now playing)' "$DEF_SPOTIFY")"
-
-BAMBU_IP=""
-BAMBU_SERIAL=""
-BAMBU_ACCESS_CODE=""
-ROBOROCK_EMAIL=""
-LASTFM_API_KEY=""
-LASTFM_USERNAME=""
-
-if [ "$ENABLE_BAMBU" = "True" ]; then
-  BAMBU_IP="$(prompt_value 'Bambu printer IP address' '192.168.1.100')"
-  BAMBU_SERIAL="$(prompt_value 'Bambu printer Serial Number' '')"
-  BAMBU_ACCESS_CODE="$(prompt_value 'Bambu printer Access Code' '')"
-fi
-
-if [ "$ENABLE_ROBOROCK" = "True" ]; then
-  ROBOROCK_EMAIL="$(prompt_value 'Roborock account email' '')"
-fi
-
-if [ "$ENABLE_SPOTIFY" = "True" ]; then
-  LASTFM_API_KEY="$(prompt_value 'Last.fm API Key' '')"
-  LASTFM_USERNAME="$(prompt_value 'Last.fm Username' '')"
-fi
-
-section "Writing config.env"
-cat > "$INSTALL_DIR/config.env" <<CFG
+  if [ ! -e "$INSTALL_DIR/config.env" ]; then
+    section "Writing config.env"
+    cat > "$INSTALL_DIR/config.env" <<CFG
 LOCATION_LAT=$GPS_LAT
 LOCATION_LON=$GPS_LON
 ENABLE_STRAVA=$ENABLE_STRAVA
@@ -212,22 +191,19 @@ ROBOROCK_EMAIL=$ROBOROCK_EMAIL
 LASTFM_API_KEY=$LASTFM_API_KEY
 LASTFM_USERNAME=$LASTFM_USERNAME
 CFG
+  fi
 
-section "Writing dashboard_config.json"
-export CONFIG_FILE GPS_LAT GPS_LON ENABLE_STRAVA ENABLE_BAMBU ENABLE_ROBOROCK ENABLE_ANTIGRAVITY ENABLE_CLAUDE ENABLE_OPENAI ENABLE_SPOTIFY
-export BAMBU_IP BAMBU_SERIAL BAMBU_ACCESS_CODE ROBOROCK_EMAIL LASTFM_API_KEY LASTFM_USERNAME
-python3 - <<'PY'
-import json
+  section "Writing dashboard_config.json"
+  export CONFIG_FILE GPS_LAT GPS_LON ENABLE_STRAVA ENABLE_BAMBU ENABLE_ROBOROCK ENABLE_ANTIGRAVITY ENABLE_CLAUDE ENABLE_OPENAI ENABLE_SPOTIFY
+  export BAMBU_IP BAMBU_SERIAL BAMBU_ACCESS_CODE ROBOROCK_EMAIL LASTFM_API_KEY LASTFM_USERNAME
+  python3 - <<'PY'
 import os
 import pathlib
 
 from dashboard import dashboard_config, dashboard_defaults
 
 path = pathlib.Path(os.environ["CONFIG_FILE"])
-try:
-    config = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
-except (OSError, json.JSONDecodeError):
-    config = {}
+config = {}
 
 def enabled(name):
     return os.environ.get(name) == "True"
@@ -272,9 +248,37 @@ openai.setdefault("label", "OPENAI / CODEX")
 openai.setdefault("project_ids", [])
 openai.setdefault("model_filters", ["gpt-5-codex", "gpt-5.3-codex", "codex-mini-latest"])
 
-config = dashboard_config.merge_config(config, dashboard_defaults.dashboard_config_defaults())
-path.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+dashboard_config.save_config(path.parent, config, dashboard_defaults.dashboard_config_defaults())
 PY
+)
+
+if [ -f "$CONFIG_FILE" ]; then
+  echo "Preserving existing $CONFIG_FILE and widget credentials."
+elif [ "$USE_DEFAULTS" = true ]; then
+  install -m 600 config/dashboard_config.example.json "$CONFIG_FILE"
+else
+  configure_new_dashboard
+fi
+
+section "Checking optional widget dependencies"
+"$VENV/bin/python" - <<'PY'
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+widgets = json.loads(Path("dashboard_config.json").read_text(encoding="utf-8")).get("widgets", {})
+packages = []
+if widgets.get("bambu"):
+    packages.append("paho-mqtt>=2,<3")
+if widgets.get("roborock"):
+    packages.extend(["aiomqtt", "python-roborock"])
+if Path("token.json").exists():
+    packages.extend(["google-api-python-client", "google-auth-httplib2", "google-auth-oauthlib"])
+if packages:
+    subprocess.run([sys.executable, "-m", "pip", "install", *packages], check=True)
+PY
+
 section "Installing systemd service"
 if [ ! -f "$SERVICE_TEMPLATE" ]; then
   error "Service template $SERVICE_TEMPLATE not found."
@@ -284,22 +288,13 @@ fi
 sed "s/%i/$DASH_USER_ESC/g" "$SERVICE_TEMPLATE" | sudo tee "$SERVICE_FILE" >/dev/null
 sudo systemctl daemon-reload
 sudo systemctl enable epaper-dashboard
-sudo systemctl start epaper-dashboard
+if [ -c /dev/spidev0.0 ] && [ -c /dev/spidev0.1 ]; then
+  sudo systemctl restart epaper-dashboard
+else
+  warn "SPI is not active yet. Reboot after enabling SPI. The dashboard will start on boot."
+fi
 
 section "Installation complete"
-echo "Configured location: $GPS_LAT, $GPS_LON"
-echo "Widget toggles: STRAVA=$ENABLE_STRAVA BAMBU=$ENABLE_BAMBU ROBOROCK=$ENABLE_ROBOROCK ANTIGRAVITY=$ENABLE_ANTIGRAVITY CLAUDE=$ENABLE_CLAUDE OPENAI=$ENABLE_OPENAI SPOTIFY=$ENABLE_SPOTIFY"
-if [ "$ENABLE_BAMBU" = "True" ]; then
-  echo "Bambu configured for IP: $BAMBU_IP"
-fi
-if [ "$ENABLE_ROBOROCK" = "True" ]; then
-  echo "Roborock configured for email: $ROBOROCK_EMAIL"
-fi
-if [ "$ENABLE_SPOTIFY" = "True" ]; then
-  echo "Last.fm configured for user: $LASTFM_USERNAME"
-fi
-
-echo ""
 echo "Service commands:"
 echo "  sudo systemctl status epaper-dashboard"
 echo "  sudo systemctl restart epaper-dashboard"
@@ -307,9 +302,9 @@ echo "  sudo systemctl stop epaper-dashboard"
 echo "  journalctl -u epaper-dashboard -f"
 echo ""
 echo "Configurator:"
-echo "  python3 ~/dashboard/config_server.py --host 0.0.0.0 --port 8080"
-echo "  python3 ~/dashboard/config_server.py --host 0.0.0.0 --port 8080 --allow-restart"
+echo "  python3 ~/dashboard/config_server.py --host 127.0.0.1 --port 8080"
 echo ""
 echo "OAuth reminder: for each enabled OAuth widget (Strava, Claude, OpenAI/Codex), run once as user '$DASH_USER':"
-echo "  sudo -u $DASH_USER python3 ~/dashboard/main.py"
+echo "  sudo systemctl stop epaper-dashboard"
+echo "  ~/dashboard/.venv/bin/python ~/dashboard/main.py"
 echo "Complete each prompt, then restart service: sudo systemctl restart epaper-dashboard"

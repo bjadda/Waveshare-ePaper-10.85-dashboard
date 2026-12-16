@@ -51,13 +51,15 @@ Most rendering changes should still be checked on the Pi, because desktop Python
 Run lightweight syntax checks:
 
 ```bash
-python3 -m py_compile main.py config_server.py dashboard/*.py
+python3 -m py_compile main.py config_server.py dashboard/*.py lib/waveshare_epd/*.py
+python3 -m unittest discover -s tests -v
 ```
 
 On a Pi, also run:
 
 ```bash
-python3 main.py
+sudo systemctl stop epaper-dashboard
+.venv/bin/python main.py
 sudo systemctl restart epaper-dashboard
 journalctl -u epaper-dashboard -f
 ```
