@@ -116,22 +116,14 @@ class EPD:
         epdconfig.digital_write(self.cs_s_pin, 1)
         
     def ReadBusy(self, timeout_s=40):
-        # Safety net: never block forever if BUSY never releases. Better to
-        # continue (and maybe show one imperfect frame) than to hang the whole
-        # process. Partial updates pass a short timeout; full refresh / init
-        # legitimately take ~15-20s and use the long default.
-        start = time.time()
-        deadline = start + timeout_s
-        polls = 0
-        logger.debug("ReadBusy: waiting for BUSY release (timeout=%ss)", timeout_s)
-        while(epdconfig.digital_read(self.busy_pin) == 0):      #  0: busy, 1: idle
+        # Abort the transfer before writing old-frame RAM if BUSY stays low.
+        # Wall-clock corrections during boot must not extend the wait.
+        start = time.monotonic()
+        while epdconfig.digital_read(self.busy_pin) == 0:
+            if time.monotonic() - start >= timeout_s:
+                raise TimeoutError(f"Display BUSY stayed low for {timeout_s}s")
             epdconfig.delay_ms(100)
-            polls += 1
-            if time.time() > deadline:
-                logger.warning("ReadBusy: BUSY still LOW after %ss (%d polls) -> TIMEOUT, continuing",
-                               timeout_s, polls)
-                return False
-        logger.debug("ReadBusy: released after %.2fs (%d polls)", time.time() - start, polls)
+        logger.debug("BUSY released after %.2fs", time.monotonic() - start)
         return True
 
     def TurnOnDisplay(self, timeout_s=40):
