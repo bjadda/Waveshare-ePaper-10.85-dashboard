@@ -6,6 +6,8 @@
 <meta name="theme-color" content="#f5f6f2">
 <title>Paperboard · Display settings</title>
 <link rel="stylesheet" href="/studio.css">
+<link rel="stylesheet" href="/boards.css">
+<script defer src="/boards.js"></script>
 <script defer src="/studio.js"></script>
 </head>
 <body>
@@ -29,6 +31,7 @@
 <section id="studio" hidden>
 <div class="heading"><div><div class="eyebrow" id="eyebrow"></div><h1 id="title"></h1></div>
 <div class="actions"><button id="reset" class="quiet" disabled>Discard</button><button id="apply" class="primary" disabled>Apply changes</button></div></div>
+<section id="boardStudio" aria-label="Layout editor" hidden></section>
 <div class="layout">
 <div class="preview">
 <div class="strip"><div><span id="dot" class="dot"></span><strong id="screenName">Display</strong></div>
@@ -42,5 +45,11 @@
 <div class="footer"><span id="foot"></span><a href="/advanced" target="_blank" rel="noopener">Advanced editor ↗</a></div>
 </section>
 </main>
+<dialog id="entityChooser" aria-labelledby="entityHeading">
+<div class="inspector-heading"><h2 id="entityHeading">Choose a sensor</h2><button id="closeChooser" aria-label="Close picker">×</button></div>
+<input id="entityQuery" type="search" placeholder="Search by name or ID" aria-label="Search Home Assistant" autofocus>
+<small id="chooserStatus" role="status"></small>
+<div id="entityResults"></div>
+</dialog>
 <div id="notice" role="status" hidden></div>
 </body></html>

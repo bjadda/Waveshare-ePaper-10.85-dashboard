@@ -42,6 +42,14 @@ Use the [Windows x64 installer ZIP](https://github.com/bjadda/Waveshare-ePaper-1
 
 The [installation and recovery guide](onboard/README.md) covers hardware, deployment, sign-in, updates and rollback. The regular installer ZIP contains no private device data. Keep ports 80 and 443 off the public internet.
 
+## Build a layout
+
+Open **Layout** and choose any of the ten editable designs. **Duplicate** starts a separate version. Drag a tile onto another to swap positions, drag a widget from the library to replace it, or pull a corner to resize. On a phone you can also select a tile and use the inspector. Use **Preview** before saving. The physical panel and the preview share the same 1360 × 480 one-bit renderer.
+
+Choose **Profiles → Rotate → Ten designs** to select the entire set, or check just the layouts you want. Use the arrows to change their order. The four original profiles can join the same rotation. Upgrading keeps the existing schedule and does not add new layouts to a saved rotation.
+
+See the [layout and data source guide](onboard/README.md#editable-profiles) for example combinations, the 29 widgets and 50 icons.
+
 ## Classic command-line installation
 
 The standalone installer below runs the original dashboard and manual editor. Use the Paperboard ZIP for the always-on configurator and the House layout.
