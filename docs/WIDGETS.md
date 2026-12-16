@@ -1,13 +1,21 @@
 # Widget Setup
 
-Use the web configurator for normal setup:
+## Paperboard
+
+Go to **Connections** on the Pi and choose the services to enable. The **House** profile can map selected Home Assistant sensors to power, two room temperatures, an electric car and two printers. A separate Home Assistant widget for the standard profiles accepts up to three visible readings. Use a dedicated account with the least access needed. Home Assistant tokens inherit the account's permissions. The [setup guide](../onboard/README.md) covers display settings, pairing and recovery.
+
+Use **Profiles** to schedule complete views. The advanced editor also lets you rotate the individual widgets inside a standard profile. If a provider below needs first-run terminal access, use the deployed directory `~/paperboard/current` and the Python interpreter listed by `systemctl cat epaper-dashboard`. Some optional providers require their own Python dependencies. Keep private account files on the device.
+
+## Classic installation
+
+For the original manual editor, forward your computer's local port 8080 to port 8080 on the Pi over SSH and run these commands on the Pi.
 
 ```bash
 cd ~/dashboard
-python3 config_server.py --host 0.0.0.0 --port 8080
+python3 config_server.py --host 127.0.0.1 --port 8080
 ```
 
-Open `http://<pi-ip>:8080` on the same trusted network, save, then restart:
+Open `http://127.0.0.1:8080` on your computer, save, then restart the display service on the Pi.
 
 ```bash
 sudo systemctl restart epaper-dashboard

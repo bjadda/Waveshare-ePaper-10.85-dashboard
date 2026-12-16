@@ -31,7 +31,20 @@
 - Keeps secrets local in ignored runtime files.
 - Falls back to logs when a widget, API, or hardware refresh misbehaves.
 
-## Install
+## Install with Paperboard
+
+Use the [Windows x64 installer ZIP](https://github.com/bjadda/Waveshare-ePaper-10.85-dashboard/releases/latest/download/Paperboard-Windows-x64.zip) or the [portable ZIP](https://github.com/bjadda/Waveshare-ePaper-10.85-dashboard/releases/latest/download/Paperboard.zip). The Windows bundle includes its own Python runtime. Both versions use the computer’s OpenSSH client.
+
+1. Prepare Raspberry Pi OS Lite with Wi-Fi and SSH enabled. Choose **32-bit** and a 2.4 GHz network for an original Pi Zero W.
+2. Extract the ZIP on your computer and open **Start Dashboard.cmd** or run `python3 -I start.py`. Use the local web page to select a Pi and choose **Install & connect**. The installer checks the upload, installs dependencies and verifies the display before finishing.
+3. Set the location and data sources under **Connections**. Choose a profile and preview changes under **Display**. **Profiles** lets you rotate selected layouts at an interval from one minute to one day. Save with **Apply changes**.
+4. Open `https://epaper.local` from a device on the same private network. Use the hostname you chose. Check the Pi's self-signed certificate fingerprint against the setup window. Sign in with a short-lived code shown on the physical panel or set a password in **Device** over the original SSH connection.
+
+The [installation and recovery guide](onboard/README.md) covers hardware, deployment, sign-in, updates and rollback. The regular installer ZIP contains no private device data. Keep ports 80 and 443 off the public internet.
+
+## Classic command-line installation
+
+The standalone installer below runs the original dashboard and manual editor. Use the Paperboard ZIP for the always-on configurator and the House layout.
 
 For the original single-core Zero W, use Raspberry Pi OS Lite **32-bit**. Connect the Waveshare 10.85-inch e-Paper HAT+ to the 40-pin header with the power off. Boot the Pi and run the following as your regular user with sudo access.
 
@@ -51,7 +64,7 @@ On the original Zero W, each partial refresh resets the controller first. The Ze
 - 3D printed case: [MakerWorld model](https://makerworld.com/en/models/2322517-epaper-dashboard-waveshare-10-85).
 - Assembly video: [YouTube guide](https://youtu.be/H964RpaJvu0).
 
-## Configure
+## Configure a classic installation
 
 Open an SSH tunnel from your computer, replacing the user and hostname with yours.
 
