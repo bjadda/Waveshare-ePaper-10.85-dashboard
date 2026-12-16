@@ -21,6 +21,7 @@ import config_server as legacy
 import paperboard
 from dashboard import dashboard_config as cfg, dashboard_defaults, house_readings
 from dashboard.access import Access, AUTH, PAIR_DIR, COOKIE
+from dashboard import board_config, board_icons, boards
 
 ROOT=Path(__file__).resolve().parent
 DATA=Path(os.environ.get('PAPERBOARD_DATA',str(ROOT)))
@@ -50,6 +51,7 @@ def public(c):
 
 def info(c,local):
     return dict(config=public(c),defaults=cfg.default_config(DEFAULTS),meta=legacy.metadata(True),revision=revision(c),
+                templates=boards.TEMPLATES,widgets=boards.WIDGETS,icons=board_icons.ICONS,
                 paired=paperboard.paired(),sensorKeys=sorted(house_readings._KEYS),device=DEVICE,local=local,
                 password=ACCESS.has_password(),path='On this Pi',frame=paperboard.cached('last.json'),
                 stored=[k for k,f in SECRETS if c['integrations'][k][f]])
@@ -72,6 +74,7 @@ def prepare(data,old,clear=()):
             raise ValueError('Enter valid weather coordinates.')
     if len(data['profiles'])>24 or any(not re.fullmatch('[a-z0-9][a-z0-9_-]{0,63}',k) or k in ('constructor','prototype') for k in data['profiles']):
         raise ValueError('Invalid profile name or too many profiles.')
+    board_config.validate(data)
     new=cfg.merge_config(data,DEFAULTS)
     for provider,k in SECRETS:
         target=new['integrations'][provider]
@@ -112,7 +115,7 @@ def get_sensors(c):
     sensors=[]
     for it in raw:
         key=it.get('entity_id','')
-        if key.startswith(('sensor.','binary_sensor.')):
+        if board_config.ENTITY.fullmatch(key):
             sensors.append([key,str((it.get('attributes') or {}).get('friendly_name',key))[:90]])
     return sorted(sensors)
 
@@ -159,6 +162,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         route=urlsplit(self.path).path
         assets={'/':('index.html','text/html; charset=utf-8'),'/studio.css':('studio.css','text/css'),
                 '/studio.js':('studio.js','text/javascript'),'/font.ttf':('../fnt/Barlow-Medium.ttf','font/ttf'),
+                '/boards.js':('boards.js','text/javascript'),'/boards.css':('boards.css','text/css'),
                 '/bold.ttf':('../fnt/Barlow-SemiBold.ttf','font/ttf')}
         if route in assets:
             name,mime=assets[route]
@@ -185,7 +189,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not self.guard():return
         try:
             length=int(self.headers.get('Content-Length',0))
-            if length<0 or length>131072:
+            if length<0 or length>524288:
                 return self.response(413,dict(error='Request too large.'))
             if length and self.headers.get_content_type()!='application/json':
                 return self.response(415,{})
@@ -223,9 +227,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     old=config()
                     if route!='/api/config' and j.get('revision')!=revision(old):
                         return self.response(409,dict(error='Settings changed in another tab. Reload before applying.'))
-                    new=prepare(j if route=='/api/config' else j['config'],old,j.get('clear',[]))
+                    draft=j if route=='/api/config' else j['config']
+                    if route=='/api/sensors':
+                        # Discovery must work while a sensor field is half-typed.
+                        connection=copy.deepcopy(old)
+                        connection['house']['paired']=draft['house'].get('paired',False)
+                        ha=connection['integrations']['homeassistant']
+                        submitted=draft['integrations']['homeassistant']
+                        for key in ('base_url','token'):
+                            ha[key]=submitted.get(key,'')
+                        draft=connection
+                    new=prepare(draft,old,j.get('clear',[]))
                     if route in ('/api/apply','/api/config'):
-                        needs_restart=any(new[k]!=old[k] for k in ('widgets','location','integrations'))
+                        needs_restart=any(new[k]!=old[k] for k in ('widgets','location','integrations','sources'))
                         needs_restart=needs_restart or any(new['house'][k]!=old['house'][k] for k in ('sensors','paired'))
                         needs_restart=needs_restart or ('house' in old['profiles'])!=('house' in new['profiles'])
                         needs_restart=needs_restart or new['display']['setup']!=old['display']['setup']

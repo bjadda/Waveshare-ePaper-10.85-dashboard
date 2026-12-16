@@ -6,7 +6,7 @@ import os
 import re
 import tempfile
 
-from dashboard import dashboard_registry
+from dashboard import board_config, boards, dashboard_registry
 
 CONFIG_FILENAME = 'dashboard_config.json'
 CONFIG_VERSION = 2
@@ -158,11 +158,19 @@ def normalize_profile(profile_id, raw_profile, fallback_slots, regions):
             regions=regions
         )
 
-    return {
+    result = {
         'label': str(raw_profile.get('label') or profile_id.replace('-', ' ').title()).strip(),
         'description': str(raw_profile.get('description') or '').strip(),
         'slots': slots
     }
+    if 'tiles' in raw_profile:
+        try:
+            result['tiles'] = board_config.tiles(raw_profile['tiles'])
+        except (ValueError, TypeError):
+            # Keep older installs startable even after a bad manual edit.
+            if profile_id in boards.TEMPLATES:
+                result['tiles'] = copy.deepcopy(boards.TEMPLATES[profile_id]['tiles'])
+    return result
 
 
 def normalize_profiles(raw_profiles, fallback_profiles, active_profile, regions):
@@ -201,6 +209,8 @@ def default_config(defaults):
         active_profile,
         regions
     )
+    for key, template in boards.TEMPLATES.items():
+        profiles.setdefault(key, normalize_profile(key, template, profiles['home']['slots'], regions))
     slots = copy.deepcopy(profiles[active_profile]['slots'])
 
     return {
@@ -208,6 +218,7 @@ def default_config(defaults):
         'display': {'mode': 'paper', 'font': 'original', 'orientation': 0,
                     'rotation': False, 'order': list(profiles), 'interval': 10, 'start': 0, 'setup':False},
         'house': {'paired': False, 'sensors': {}, 'labels': {'p3c': 'Printer 1', 'a1': 'Printer 2', 'ev': 'EV'}},
+        'sources': board_config.sources({}),
         'active_profile': active_profile,
         'location': {
             'lat': float_value(defaults.get('location_lat'), 44.8240855),
@@ -366,6 +377,10 @@ def merge_config(raw_config, defaults):
         prefs['rotation'] = bool_value(display.get('rotation'), False) and len(prefs['order']) > 1
         prefs['start'] = int_value(display.get('start'), 0, minimum=0, maximum=2**40)
 
+    try:
+        config['sources'] = board_config.sources(raw_config.get('sources', {}))
+    except (ValueError, TypeError):
+        pass
     house = raw_config.get('house')
     if isinstance(house, dict):
         config['house']['paired'] = bool_value(house.get('paired'), False)

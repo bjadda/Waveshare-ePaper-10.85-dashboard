@@ -9,7 +9,7 @@ import time
 import threading
 import requests
 
-from dashboard import house_forecast, house_panel, house_readings
+from dashboard import board_sources, house_forecast, house_panel, house_readings
 
 ROOT = Path(__file__).resolve().parent
 RAM = Path(os.environ.get("PAPERBOARD_RAM", "/run/epaper-house"))
@@ -59,6 +59,7 @@ def preview(config, profile):
     import main as app
     now=time.time()
     sample=cached('snapshot.json')
+    app.board_sample=sample
     app.house_outlook=sample.get('weather',{})
     app.house_renderer=lambda epd,fonts: house_panel.draw(sample.get('home',{}),sample.get('weather',{}),
             now,config['display']['font'],config['house']['labels'])
@@ -74,8 +75,8 @@ def run():
     home=home_client(config)
     def wants_house():
         return 'house' in config['profiles'] and bool(sensors)
-    samples={'home':{},'weather':{}}
-    def poll(key,get,interval,delay_until):
+    samples={'home':{},'weather':{},'extras':{}}
+    def poll(key,get,interval,delay_until,offset=0):
         last=None
         time.sleep(max(0,delay_until-time.time()))
         while True:
@@ -91,11 +92,17 @@ def run():
                     logging.warning('%s unavailable (%s)',key,type(exc).__name__)
                 last=type(exc).__name__
                 wait=min(interval,180)
-            time.sleep(min(wait,max(5,(int(start)//wait+1)*wait-time.time())))
+            target=((int(start)-offset)//wait+1)*wait+offset
+            time.sleep(min(wait,max(5,target-time.time())))
     def weather():
         return house_forecast.fetch(app.LOCATION_LAT,app.LOCATION_LON)
     def read():
         return house_readings.fetch(home,sensors)
+    extra_client=home_client(config)
+    def read_extras():
+        # Read live layout selections so changing a custom sensor requires no restart.
+        return board_sources.fetch(extra_client,app._runtime_config,
+                                   app.snapshot_data_store() or {},samples['extras'])
     def render_house(epd,fonts):
         return house_panel.draw(samples['home'],samples['weather'],time.time(),app.DISPLAY.get('font'),app._runtime_config['house']['labels'])
     def stock():
@@ -105,7 +112,9 @@ def run():
             if c['display'].get('setup'):
                 time.sleep(2)
                 continue
-            if c['active_profile']!='house' or c['display']['rotation']:
+            order=c['display']['order'] if c['display']['rotation'] else [c['active_profile']]
+            legacy=any(k!='house' and not c['profiles'][k].get('tiles') for k in order)
+            if legacy or c['widgets']['calendar'] or c['widgets']['openai']:
                 return stock_worker()
             time.sleep(2)
     def stock_ha():
@@ -133,6 +142,7 @@ def run():
                 time.sleep(0.1)
         ts=int(time.time())
         app.house_outlook=samples['weather']
+        app.board_sample=samples.copy()
         img=original_render(epd,fonts)
         # Pairing is explicit, expires automatically and never enters the web preview.
         saved=img
@@ -184,8 +194,11 @@ def run():
     app.update_data_thread,app.fetch_homeassistant_data=stock,stock_ha
     first=(int(time.time()+13)//60+1)*60
     time.sleep(max(0,first-13-time.time()))
-    if 'house' in config['profiles'] and not config['display'].get('setup'):
+    if not config['display'].get('setup'):
         threading.Thread(target=poll,args=('weather',weather,900,0),daemon=True).start()
+        # Offset the secondary readings from the House poll. The panel refresh
+        # must never wait for calendars, price history or repository activity.
+        threading.Thread(target=poll,args=('extras',read_extras,60,0,30),daemon=True).start()
         if sensors:
             threading.Thread(target=poll,args=('home',read,60,first),daemon=True).start()
     app.main()

@@ -69,6 +69,7 @@ ACTIVE_PROFILE = 'home'
 DISPLAY = {}
 house_renderer = None
 house_outlook = None
+board_sample = {}
 SCREEN_REGIONS = dashboard_defaults.DEFAULT_REGIONS.copy()
 WIDGET_REFRESH = dict(dashboard_defaults.DEFAULT_REFRESH)
 def widget_slot_can_show(widget_id):
@@ -455,7 +456,7 @@ def fetch_calendar_data():
             resp.raise_for_status()
             texts.append(resp.text)
         except Exception as e:
-            logging.error(f"Calendar fetch error for {url}: {e}")
+            logging.error("Calendar fetch failed (%s)", type(e).__name__)
 
     path = CALENDAR_CONF.get('PATH')
     if path:
@@ -463,7 +464,7 @@ def fetch_calendar_data():
             with open(path, 'r', encoding='utf-8') as calendar_file:
                 texts.append(calendar_file.read())
         except OSError as e:
-            logging.error(f"Calendar file error for {path}: {e}")
+            logging.error("Calendar file unavailable (%s)", type(e).__name__)
 
     if not texts:
         return {'error': True, 'events': [], 'message': 'No ICS source configured'}
@@ -569,7 +570,7 @@ def fetch_github_data():
         pull_items = pulls if isinstance(pulls, list) else []
         issue_items = issues if isinstance(issues, list) else []
         open_issues = [issue for issue in issue_items if 'pull_request' not in issue]
-        latest_run = (runs or {}).get('workflow_runs', [{}])[0] if isinstance(runs, dict) else {}
+        latest_run = (runs.get('workflow_runs') or [{}])[0] if isinstance(runs, dict) else {}
         results.append({
             'repo': repo,
             'pulls': len(pull_items),
@@ -1480,7 +1481,13 @@ def _render_widgets(epd, fonts, now_ts, state=None):
     return Himage
 
 
-def _render_layout(epd, fonts, now, state=None):
+def _render_layout(epd, fonts, now, state=None, config=None):
+    current = _runtime_config if config is None else config
+    tiles = current['profiles'][ACTIVE_PROFILE].get('tiles')
+    if tiles:
+        from dashboard import boards
+        image = boards.draw(tiles, board_sample, current, now)
+        return presentation.finish(image, DISPLAY)
     family = DISPLAY.get('font', 'original')
     if fonts is None or family != 'original':
         fonts = presentation.fonts_for(FONT_DIR, family)
@@ -1520,7 +1527,7 @@ def render_preview(config, state=None, profile=None, now=None):
         snapshot.update(state)
     snapshot['now'] = datetime.fromtimestamp(now)
     panel = SimpleNamespace(**dashboard_registry.BASE_SCREEN)
-    return _render_layout(panel, None, now, snapshot)
+    return _render_layout(panel, None, now, snapshot, config)
 
 
 # --- MAIN LOOP ---
