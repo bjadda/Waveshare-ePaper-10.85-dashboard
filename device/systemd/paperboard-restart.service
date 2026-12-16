@@ -1,0 +1,7 @@
+[Unit]
+Description=Reload dashboard integrations
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl restart epaper-dashboard.service
+NoNewPrivileges=yes

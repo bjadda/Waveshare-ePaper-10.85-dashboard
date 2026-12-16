@@ -40,7 +40,15 @@ The dashboard may create local runtime files such as:
 
 These files are ignored by git and should stay local to the Pi. Review logs before sharing them, because provider errors can include account identifiers or request details. The configurator debug bundle redacts obvious token and key fields, but still review it before attaching it to an issue.
 
-## Web Configurator
+## Paperboard web configurator
+
+Paperboard uses a private-network HTTPS listener and a separate SSH-only loopback interface on the Pi. Port 80 redirects to HTTPS. Installation creates an individual certificate and private key. Verify the SHA-256 fingerprint against the installer terminal or the Device page via the SSH launcher. Never expose the service to the internet or forward it through a public proxy.
+
+Anyone able to see the physical panel and reach the Pi can pair until a password is configured. Set a password immediately for shared spaces. The authenticated editor grants configuration access to the whole device. A password change revokes browser sessions. The local SSH launcher grants configuration access to users who can log into the Pi, including password reset.
+
+Protect the entire SD card, including `~/paperboard/keys`, retained releases, local sign-in files and previous installations. Tokens remain on the device. Use dedicated accounts and revoke access if the device is lost. Use only installer ZIPs from a trusted source. Updates run as the normal Pi account with sudo access for packages and service installation.
+
+## Classic web configurator
 
 `config_server.py` has no login system. Run it only on a trusted LAN, preferably only while configuring the dashboard. Its debug bundle endpoint is intended for local troubleshooting and should not be exposed publicly.
 
