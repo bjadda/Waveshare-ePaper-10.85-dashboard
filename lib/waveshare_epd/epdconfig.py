@@ -67,6 +67,16 @@ class RaspberryPi:
         # times (we re-init the panel before every partial update), and
         # re-opening an already-open spidev leaks file descriptors.
         self._spi_opened = False
+        from .zero_sync import open_pair
+        self._refresh_pair = open_pair()
+
+    def synchronized_refresh(self):
+        if self._refresh_pair is None:
+            return False
+        if (self.CS_M_PIN, self.CS_S_PIN, self.DC_PIN) != (8, 7, 25):
+            raise OSError("Unexpected HAT select or command pins")
+        self._refresh_pair.refresh(self.SPI_M)
+        return True
 
     def digital_write(self, pin, value):
         if pin == self.RST_PIN:
@@ -125,6 +135,8 @@ class RaspberryPi:
         self.SPI_S.writebytes2(data)
 
     def module_init(self, cleanup=False):
+        if not self._spi_opened and self._refresh_pair is not None:
+            self._refresh_pair.prepare()
         self.GPIO_PWR_PIN.on()
 
         # Open SPI only once, even across repeated init/init_Part calls.
@@ -157,6 +169,9 @@ class RaspberryPi:
         logger.debug("close 5V, Module enters 0 power consumption ...")
         
         if cleanup:
+            if self._refresh_pair is not None:
+                self._refresh_pair.registers.close()
+                self._refresh_pair = None
             self.GPIO_RST_PIN.close()
             self.GPIO_DC_PIN.close()
             # self.GPIO_CS_M_PIN.close()

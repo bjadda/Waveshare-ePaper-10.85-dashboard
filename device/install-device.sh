@@ -106,7 +106,7 @@ fi
 [[ $# == 0 ]] || fail "Usage: bash device/install-device.sh [--rollback]"
 source_dir=$(cd "$(dirname "$0")/.." && pwd -P)
 cd "$source_dir"
-for item in main.py paperboard.py studio_server.py config_server.py dashboard fnt ink_assets icons lib studio device/prepare.py device/systemd device/check-startup.py; do
+for item in main.py paperboard.py studio_server.py config_server.py dashboard fnt ink_assets icons lib/waveshare_epd/zero_sync.py studio device/prepare.py device/systemd device/check-startup.py device/panel-off.py; do
     [[ -e $item ]] || fail "The installation bundle is incomplete."
 done
 

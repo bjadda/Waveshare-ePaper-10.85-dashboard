@@ -256,6 +256,9 @@ def run():
                 clock.sleep_window=None
                 meta.update(refreshKind='partial' if result else 'full', partials=result,
                             standbyAt=int(time.time()))
+                trigger = getattr(epd, 'last_trigger', None)
+                if trigger in ('synchronized', 'separate'):
+                    meta['refreshTrigger'] = trigger
         except Exception:
             clock.failures+=1
             clock.sleep_window=None

@@ -124,7 +124,7 @@ class Schedule(unittest.TestCase):
             hub.update_project(doc,project())
             hub_trial.schedule(doc,True,at(1,'21:59:30'))
             hub.save(root,doc)
-            p=Mock(width=1360,height=480)
+            p=Mock(width=1360,height=480,last_trigger='synchronized')
             def simulate(wait_for_refresh,sleep_due):
                 def draw(ts):
                     with patch.object(time,'time',return_value=ts):
@@ -149,9 +149,12 @@ class Schedule(unittest.TestCase):
                 self.assertTrue(morning['visual'])
                 self.assertFalse(morning['sleeping'])
                 self.assertEqual(morning['refreshKind'],'full')
+                self.assertEqual(morning['refreshTrigger'],'synchronized')
                 p.display.assert_called_once()
                 p.power_off.assert_called_once()
-                self.assertEqual(draw(at(2,'06:31:04'))['refreshKind'],'partial')
+                minute=draw(at(2,'06:31:04'))
+                self.assertEqual(minute['refreshKind'],'partial')
+                self.assertEqual(minute['refreshTrigger'],'synchronized')
             for key in ('house_renderer','render_screen','refresh_display','update_data_thread','fetch_homeassistant_data','board_sample','house_outlook'):
                 ctx.enter_context(patch.object(app,key,getattr(app,key,None),create=True))
             ctx.enter_context(patch.multiple(paperboard,ROOT=root,RAM=root,home_client=Mock(),threading=Mock()))

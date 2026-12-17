@@ -48,6 +48,8 @@ See the [installation and recovery guide](onboard/README.md) for sign-in, permis
 
 **Order & timing** determines which dashboards rotate. A single selected dashboard stays fixed. **Apply to Pi** saves all profiles and activates the selected one. The device preview and physical panel use the same 1360 × 480 one-bit renderer. [Classic layouts](onboard/README.md#editable-profiles) remain available after upgrading.
 
+On an original Zero W Rev 1.1 with the standard HAT+ wiring, Paperboard starts both halves of the screen together on full and partial updates. Keep SPI0 dedicated to this display. A five-minute rotation normally gives four partial minute updates followed by one full refresh. See [panel care and trigger compatibility](onboard/README.md#standby-and-panel-care).
+
 ## Classic command-line installation
 
 The standalone installer below runs the original dashboard and manual editor. Use the Paperboard ZIP for the always-on configurator and the House layout.
