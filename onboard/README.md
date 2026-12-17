@@ -28,7 +28,15 @@ Use **Save profiles** and **Import profiles** to transfer layouts. Earlier edita
 
 ### Test a rotation
 
-After setup, include at least two dashboards in the active profile and choose **Apply to display → Apply with 2-minute quick test**. The Pi saves your profiles, then advances every 10 seconds for two minutes, even if you close the browser. It restarts at the first dashboard using the saved durations. Applying normally also ends a test early. A full refresh halfway through and another at the end help clear residual ink. Data collection continues on its regular schedule.
+After setup, include at least two dashboards in the active profile and choose **Apply to Pi → Apply with 2-minute quick test**. The Pi saves your profiles, then advances every 10 seconds for two minutes, even if you close the browser. It restarts at the first dashboard using the saved durations. Applying normally also ends a test early. Full refreshes at the start, midpoint and end help clear residual ink. Data collection continues on its regular schedule. Reserve the short test for checking layouts.
+
+### Standby and panel care
+
+Paperboard switches off the display drive voltages after each transfer. The ink remains visible while the Pi stays online. **Connections** reports the last successful refresh type and standby time. This confirms the command and the controller's ready signal. A voltage measurement requires hardware.
+
+For normal use, set the rotation to five minutes or longer. Dashboard changes use a full waveform, which flashes briefly. The clock updates once a minute, with up to five partial refreshes in a row. These are Paperboard defaults. The [Waveshare manual](https://www.waveshare.com/wiki/10.85inch_e-Paper_HAT%2B_Manual) recommends full refreshes after several partial updates, switching the panel off between updates and clearing to white before extended storage. Its FAQ exempts partial-capable displays from the general three-minute interval.
+
+Paperboard splits the black-and-white frame from (0, 0) to (1360, 480), exclusive of the end coordinates, at x = 680. After BUSY releases, both old-image buffers are synchronized before the [power-off command](https://files.waveshare.com/wiki/10.85inch_e-Paper_HAT%2B/10.85inch_e-Paper.pdf#page=20). Each controller keeps its 85 bytes per row in standby. The original Zero W reinitializes partial mode before every partial update. Other supported Pis use power-on between partials. A transfer fault releases HAT power and forces a full refresh on retry.
 
 ## Optional GitHub App for distributors
 

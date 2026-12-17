@@ -411,21 +411,32 @@ class EPD:
         self.TurnOnDisplay()
 
     def display(self, imageblack):
-        Width =int(self.width / 16)
-
+        """Full waveform followed by an explicit baseline for partial updates."""
+        stride = self.width // 8
+        half = stride // 2
+        if len(imageblack) != stride * self.height:
+            raise ValueError("Expected one packed display frame")
+        # Two 680-pixel controllers, 85 bytes apiece on each of 480 lines.
+        left = bytearray()
+        right = bytearray()
+        for off in range(0, len(imageblack), stride):
+            left.extend(imageblack[off:off+half])
+            right.extend(imageblack[off+half:off+stride])
+        blank = bytes([0xff]) * len(left)
         self.send_command_M(0x10)
-        self.send_data2_M([0xFF] * 40800)
+        self.send_data2_M(blank)
         self.send_command_M(0x13)
-        for i in range(self.height):
-            self.send_data2_M(imageblack[i * Width * 2 : i * Width * 2+Width])
-
+        self.send_data2_M(left)
         self.send_command_S(0x10)
-        self.send_data2_S([0xFF] * 40800)
+        self.send_data2_S(blank)
         self.send_command_S(0x13)
-        for i in range(self.height):
-            self.send_data2_S(imageblack[i * Width * 2 + Width : (i+1) * Width * 2])
-
+        self.send_data2_S(right)
         self.TurnOnDisplay()
+        # As in display_Partial, do this only after BUSY has released.
+        self.send_command_M(0x10)
+        self.send_data2_M(left)
+        self.send_command_S(0x10)
+        self.send_data2_S(right)
 
     '''
     def display_Partial(self, Image, Xstart, Ystart, Xend, Yend):
@@ -877,11 +888,25 @@ class EPD:
 
 # ----------------------------------------
 
-    def sleep(self):
+    def power_off(self):
+        """POF disables the drive voltages but retains RAM while VDD is present."""
         self.send_command_ALL(0x02)
-        epdconfig.delay_ms(200)	     
-        self.ReadBusy()   
+        epdconfig.delay_ms(200)
+        self.ReadBusy(timeout_s=5)
 
+    def power_on(self):
+        """PON restores the drive voltages from retained partial mode."""
+        self.send_command_ALL(0x04)
+        epdconfig.delay_ms(200)
+        self.ReadBusy(timeout_s=5)
+
+    def abort_transfer(self):
+        # A controller still BUSY cannot reliably accept POF. Release HAT power
+        # on a hardware fault. The next transfer must reinitialize both halves.
+        epdconfig.module_exit()
+
+    def sleep(self):
+        self.power_off()
         self.send_command_ALL(0X07) # deep sleep
         self.send_data_ALL(0xA5)
         

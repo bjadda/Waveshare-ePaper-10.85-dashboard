@@ -131,8 +131,10 @@ function hubOpen(){
   return '<button data-hb="'+route+'" class="hbCard" data-state="'+state+'"><i>'+ico(icon)+'</i><span><strong>'+safe(title)+'</strong><small>'+safe(desc)+'</small></span><em>'+safe(note)+'</em></button>'
  };
  const first=hub.setup||!hub.project;
+ const panel=hub.readings.frame;
+ const standby=panel?.standbyAt?'<small>Last '+(panel.refreshKind==='full'?'full':'partial')+' refresh · Standby at '+safe(new Date(panel.standbyAt*1000).toLocaleTimeString())+'</small>':'';
  hbPage(first?'Connect your display':'Integration Hub',first?'Connect once, check your readings, then choose what to show.':'Shared by every profile and dashboard on this Pi.',
- '<div class="hbSummary"><div><b>'+live.length+' live readings</b><small>'+safe(ago(hub.readings.ts))+' · '+(hub.enabled?'Visual profiles active':'Current display preserved')+'</small></div>'+hubButton('library','Data library '+ico('right'),'bordered')+'</div>'+
+ '<div class="hbSummary"><div><b>'+live.length+' live readings</b><small>'+safe(ago(hub.readings.ts))+' · '+(hub.enabled?'Visual profiles active':'Current display preserved')+'</small>'+standby+'</div>'+hubButton('library','Data library '+ico('right'),'bordered')+'</div>'+
  '<div class="hbCards">'+card('homeassistant','Home Assistant','house',hub.ha.active?'Find devices and review mappings':'Pair once for all your home devices',hub.ha.active,n('homeassistant'),'ha')+
  card('github','GitHub','code',hub.github.repo||'Repository, issues and builds',hub.github.enabled,n('github'))+
  card('bambu','Bambu Lab','printer',hub.direct?'Local printer connection':'Up to two printers via Home Assistant',hub.direct,n('bambu','p1','p2'))+

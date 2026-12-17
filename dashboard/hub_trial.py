@@ -33,21 +33,31 @@ class PanelClock:
         self.read = read
         self.step = self.started = None
         self.full = False
+        self.render_started = None
 
     def begin(self, doc, now):
+        self.render_started = time.monotonic()
         previous = self.step
         self.step = slot(doc, now)
         self.started = doc.get('trialAt') if self.step is not None else None
-        # Clear residual ink halfway through the test and when returning to normal.
-        self.full = (previous is not None and
-                     (self.step is None or previous < 6 <= self.step))
+        # Each block starts with a full waveform followed by up to five partials.
+        self.full = ((previous is None and self.step is not None) or
+                     (previous is not None and
+                      (self.step is None or previous < 6 <= self.step)))
         if self.step is not None:
             order = doc['project']['order']
             return order[self.step % len(order)]
         return None
 
+    def needs_full(self, last, current):
+        # The normal rotation clears on changes. During a trial the bounded
+        # two-block plan above takes precedence over dashboard changes.
+        return self.full or (self.step is None and last is not None and last != current)
+
     def wait(self, frame_start):
-        deadline = max(frame_start + 60, time.monotonic() + 5)
+        # Include any first-boot wait for the minute boundary before timing
+        # this frame. Avoid redrawing the same minute immediately after boot.
+        deadline = max(max(frame_start, self.render_started or 0) + 60, time.monotonic() + 5)
         stamp = None
         while True:
             delay = deadline - time.monotonic()

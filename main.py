@@ -273,6 +273,7 @@ global_printer = None
 
 # The single-core Zero W needs a panel reset before every partial frame.
 PANEL_REINIT_EACH_FRAME = (os.cpu_count() or 1) == 1
+MAX_PARTIALS = 5
 
 
 def load_display_driver():
@@ -303,21 +304,35 @@ def display_watchdog(seconds):
         signal.alarm(0)
 
 
+@contextmanager
+def panel_transfer(epd, seconds):
+    # Each initializer powers the panel on. Only acknowledge the frame once
+    # old-image RAM has been synchronized and standby has finished.
+    try:
+        with display_watchdog(seconds):
+            yield
+            epd.power_off()
+    except BaseException:
+        epd.abort_transfer()
+        raise
+
+
 def refresh_display(epd, buf, counter):
-    if counter >= 600:
+    if counter >= MAX_PARTIALS:
         logging.info("Full Refresh cycle")
-        with display_watchdog(90):
-            epd.init()
+        with panel_transfer(epd, 90):
+            if epd.init() == -1:
+                raise OSError("Panel initialization failed")
             epd.display(buf)
-            time.sleep(2)
-            if not PANEL_REINIT_EACH_FRAME:
-                epd.init_Part()
         return 0
 
     logging.info("Partial Refresh")
-    with display_watchdog(30):
-        if PANEL_REINIT_EACH_FRAME:
-            epd.init_Part()
+    with panel_transfer(epd, 30):
+        if PANEL_REINIT_EACH_FRAME or not counter:
+            if epd.init_Part() == -1:
+                raise OSError("Partial initialization failed")
+        else:
+            epd.power_on()
         epd.display_Partial(buf, 0, 0, epd.width, epd.height)
     return counter + 1
 
@@ -1549,12 +1564,11 @@ def main(wait_for_refresh=None):
 
     try:
         epd = epd10in85.EPD()
-        with display_watchdog(90):
-            epd.init()
+        with panel_transfer(epd, 90):
+            if epd.init() == -1:
+                raise OSError("Panel initialization failed")
             epd.Clear()
-            time.sleep(1)
-            if not PANEL_REINIT_EACH_FRAME:
-                epd.init_Part()
+        time.sleep(1)
 
         t_data = threading.Thread(target=update_data_thread)
         t_data.daemon = True
@@ -1579,14 +1593,15 @@ def main(wait_for_refresh=None):
                     gc.collect()
             except TimeoutError:
                 logging.exception("Display timed out. Retrying with a full refresh next cycle.")
-                refresh_counter = 600
+                refresh_counter = MAX_PARTIALS
             except OSError as exc:
                 logging.exception("Display I/O failed")
                 if exc.errno == 24:
                     os.execv(sys.executable, ['python'] + sys.argv)
-                refresh_counter = 600
+                refresh_counter = MAX_PARTIALS
             except Exception:
                 logging.exception("Unexpected error in main")
+                refresh_counter = MAX_PARTIALS
 
             if wait_for_refresh:
                 wait_for_refresh(start_time)
