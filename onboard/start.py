@@ -386,6 +386,8 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--no-browser", action="store_true", help="print the URL without opening tabs")
+    parser.add_argument("--install", action="store_true",
+                        help="update the Pi specified by EPAPER_HOST, EPAPER_USER and EPAPER_KEY")
     args = parser.parse_args()
     ssh = shutil.which("ssh")
     if os.name == "nt":
@@ -402,9 +404,21 @@ def main():
         httpd.app = app
         url = f"http://{LOOPBACK}:{httpd.server_port}/"
         print(f"Paperboard setup  {url}\nKeep this window open. Press Ctrl+C to finish.", flush=True)
-        if app.auto_open:
-            threading.Thread(target=webbrowser.open, args=(url,), daemon=True).start()
         try:
+            if args.install:
+                if not all(os.environ.get(k) for k in ("EPAPER_HOST","EPAPER_USER","EPAPER_KEY")):
+                    sys.exit("Specify EPAPER_HOST, EPAPER_USER and EPAPER_KEY or use the interactive setup page.")
+                try:
+                    app.start(dict(mode="install", key=0, host=os.environ["EPAPER_HOST"],
+                                   user=os.environ["EPAPER_USER"]))
+                except SetupError as exc:
+                    sys.exit(str(exc))
+                with app.changed:
+                    app.changed.wait_for(lambda: app.phase in ("verified","upload","install","waiting","ready","error"))
+                    if app.phase=="error":
+                        sys.exit(app.message)
+            if app.auto_open and app.phase!="ready":
+                threading.Thread(target=webbrowser.open, args=(url,), daemon=True).start()
             httpd.serve_forever()
         except KeyboardInterrupt:
             stop(app.process)

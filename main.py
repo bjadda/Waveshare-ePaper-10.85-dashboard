@@ -544,6 +544,9 @@ def github_headers():
         'User-Agent': 'epaper-dashboard/1.0'
     }
     token = GITHUB_CONF.get('TOKEN')
+    if token and os.environ.get('PAPERBOARD_SERVICE') == '1':
+        from dashboard import hub_git
+        token = hub_git.resolve(_runtime_config)['integrations']['github']['token']
     if token:
         headers['Authorization'] = f"Bearer {token}"
     return headers
@@ -1005,6 +1008,7 @@ def roborock_update_thread(user_data, email):
 
                     with data_store.lock:
                         data_store.roborock = {
+                            'ts': int(time.time()),
                             'status': status_str, 'battery': status_trait.battery,
                             'is_cleaning': is_cleaning, 'current_area': current_area,
                             'ref_area': ref_area, 'pct': pct, 'last_date': last_date
@@ -1085,6 +1089,7 @@ def update_data_thread():
                             if status and status != "UNKNOWN":
                                 with data_store.lock:
                                     data_store.printer = {
+                                        'ts': int(time.time()),
                                         'status': status,
                                         'percentage': global_printer.get_percentage(),
                                         'remaining_time': global_printer.get_time(),
@@ -1093,7 +1098,7 @@ def update_data_thread():
                     except Exception as e:
                         is_connected = False
                         with data_store.lock:
-                            data_store.printer['status'] = 'OFFLINE'
+                            data_store.printer = {'status':'OFFLINE','ts':int(time.time())}
                         try:
                             if global_printer: global_printer.disconnect()
                         except:
@@ -1106,7 +1111,7 @@ def update_data_thread():
                         except:
                             pass
                     with data_store.lock:
-                        data_store.printer['status'] = 'OFFLINE'
+                        data_store.printer = {'status':'OFFLINE','ts':int(time.time())}
                 data_store.last_update['printer'] = now
         if (not ENABLE_BAMBU) or widget_slot_can_show('crypto'):
             if now - data_store.last_update['crypto'] > refresh_seconds('crypto', 600):
@@ -1190,7 +1195,8 @@ def update_data_thread():
                     data_store.homeassistant['error'] = True
             data_store.last_update['homeassistant'] = now
 
-        if ENABLE_GITHUB and now - data_store.last_update['github'] > refresh_seconds('github', 300):
+        github_interval = max(900 if os.environ.get('PAPERBOARD_SERVICE') else 0, refresh_seconds('github',300))
+        if ENABLE_GITHUB and now - data_store.last_update['github'] > github_interval:
             try:
                 github_data = fetch_github_data()
                 with data_store.lock:

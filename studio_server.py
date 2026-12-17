@@ -13,6 +13,7 @@ from pathlib import Path
 import re
 import socket
 import ssl
+import sys
 import threading
 import time
 from urllib.parse import urlsplit
@@ -22,6 +23,7 @@ import paperboard
 from dashboard import dashboard_config as cfg, dashboard_defaults, house_readings
 from dashboard.access import Access, AUTH, PAIR_DIR, COOKIE
 from dashboard import board_config, board_icons, boards
+from dashboard import hub, hub_auth, hub_git
 
 ROOT=Path(__file__).resolve().parent
 DATA=Path(os.environ.get('PAPERBOARD_DATA',str(ROOT)))
@@ -123,18 +125,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
     server_version='Paperboard'
     sys_version=''
     def log_message(self,*args): pass
-    def response(self,status,body,mime='application/json',cookie=None,location=None):
+    def response(self,status,body,mime='application/json',cookie=None,location=None,encoded=False):
         if isinstance(body,(dict,list)):
             body=json.dumps(body,allow_nan=False).encode()
         if isinstance(body,str):body=body.encode()
         self.send_response(status)
         self.send_header('Content-Type',mime)
         self.send_header('Content-Length',str(len(body)))
+        if encoded:self.send_header('Content-Encoding','gzip')
         self.send_header('Cache-Control','no-store')
         self.send_header('X-Frame-Options','DENY')
         self.send_header('X-Content-Type-Options','nosniff')
         self.send_header('Referrer-Policy','no-referrer')
-        self.send_header('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+        self.send_header('Content-Security-Policy',"default-src 'self'; font-src 'self' data:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
         if cookie:self.send_header('Set-Cookie',cookie)
         if location:self.send_header('Location',location)
         self.end_headers()
@@ -169,8 +172,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.response(200,(ROOT/'studio'/name).read_bytes(),mime)
         if route=='/api/session':
             return self.response(200,dict(signedIn=self.trusted(),password=ACCESS.has_password(),local=self.server.local))
+        if hub_auth.serve_callback(self,route):return
         if not self.trusted():
+            if route=='/editor':return self.response(302,b'',location='/')
             return self.response(401,dict(error='Sign in first.'))
+        if route in ('/editor','/editor.js'):
+            name,mime=('index.html','text/html; charset=utf-8') if route=='/editor' else ('editor.js','text/javascript; charset=utf-8')
+            path=ROOT/'studio'/'editor'/name
+            precompressed=path.with_name(name+'.gz')
+            if 'gzip' in self.headers.get('Accept-Encoding','') and precompressed.exists():
+                return self.response(200,precompressed.read_bytes(),mime,encoded=True)
+            return self.response(200,path.read_bytes(),mime)
+        if route in ('/api/hub','/api/hub/readings'):
+            with WRITE:
+                data=hub.load(DATA)
+                result=hub.view if route=='/api/hub' else hub.readings
+                return self.response(200,result(sys.modules[__name__],config(),data))
         if route=='/api/config':
             return self.response(200,info(config(),self.server.local))
         if route=='/api/status':
@@ -189,7 +206,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not self.guard():return
         try:
             length=int(self.headers.get('Content-Length',0))
-            if length<0 or length>524288:
+            limit=3145728 if urlsplit(self.path).path in ('/api/hub/preview','/api/hub/apply','/api/hub/import') else 524288
+            if length<0 or length>limit:
                 return self.response(413,dict(error='Request too large.'))
             if length and self.headers.get_content_type()!='application/json':
                 return self.response(415,{})
@@ -204,6 +222,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return self.response(401,dict(error='Check the password or current display code.'))
                 return self.response(200,dict(ok=True),cookie=ACCESS.issue())
             if not self.trusted(): return self.response(401,dict(error='Sign in first.'))
+            if route.startswith('/api/hub/'):
+                return hub.post(sys.modules[__name__],self,route,j)
             if route=='/api/password':
                 if not self.server.local and ACCESS.has_password() and not ACCESS.login(j.get('old')):
                     return self.response(403,dict(error='Check the current password.'))
@@ -225,7 +245,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if route in ('/api/config','/api/apply','/api/preview','/api/sensors'):
                 with WRITE:
                     old=config()
-                    if route!='/api/config' and j.get('revision')!=revision(old):
+                    if j.get('revision')!=revision(old):
                         return self.response(409,dict(error='Settings changed in another tab. Reload before applying.'))
                     draft=j if route=='/api/config' else j['config']
                     if route=='/api/sensors':
@@ -240,12 +260,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     new=prepare(draft,old,j.get('clear',[]))
                     if route in ('/api/apply','/api/config'):
                         needs_restart=any(new[k]!=old[k] for k in ('widgets','location','integrations','sources'))
-                        needs_restart=needs_restart or any(new['house'][k]!=old['house'][k] for k in ('sensors','paired'))
+                        needs_restart=needs_restart or new['house']!=old['house']
                         needs_restart=needs_restart or ('house' in old['profiles'])!=('house' in new['profiles'])
                         needs_restart=needs_restart or new['display']['setup']!=old['display']['setup']
                         if needs_restart:
                             (CONTROL/'restart.request').parent.mkdir(parents=True,exist_ok=True)
                         cfg.save_config(DATA,new,DEFAULTS)
+                        hub_auth.retire(old,new)
+                        hub_git.retire(old,new)
                         if needs_restart: restart()
                         result=info(new,self.server.local)
                         result['restarting']=needs_restart

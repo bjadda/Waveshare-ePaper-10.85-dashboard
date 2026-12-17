@@ -8,9 +8,21 @@ def welcome():
     hostname=socket.gethostname().split('.')[0]
     panel.text(58,69,'PAPERBOARD',32,'Bold')
     panel.line(60,118,1300,118,3)
+    address='https://'+hostname+'.local'
+    width=1238
+    try:
+        import qrcode
+        code=qrcode.QRCode(border=4,box_size=8)
+        code.add_data(address)
+        qr=code.make_image().convert('1')
+        panel.img.paste(qr,(1152-qr.width//2,288-qr.height//2))
+        width=895
+    except ImportError:
+        pass
     panel.text(58,186,'Connect your display',62,'SemiBold')
-    panel.text(57,288,'https://'+hostname+'.local',86,'Bold',width=1238)
-    panel.text(61,395,'Open on the same Wi-Fi or use the setup window on your computer.',38,width=1220)
+    panel.text(57,288,address,86,'Bold',width=width)
+    message='Scan on the same Wi-Fi to sign in and choose your services.' if width==895 else 'Open on the same Wi-Fi or use the setup window on your computer.'
+    panel.text(61,395,message,36,width=width)
     return panel.img
 
 def hints(img, app, state, now, outlook):

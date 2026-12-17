@@ -28,3 +28,8 @@ __pycache__/
 Thumbs.db
 # lgpio notification pipes
 .lgd-nfy*
+hub.json
+github-client-id
+studio/editor/index.html
+studio/editor/editor.js
+studio/editor/*.gz

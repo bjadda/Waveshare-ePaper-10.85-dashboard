@@ -302,7 +302,10 @@ document.addEventListener('submit',async e=>{
 });
 async function boot(){
   const session=await api('session');
-  if(session.signedIn){load(await api('config'));return}
+  if(session.signedIn){
+    if(location.pathname==='/'&&!location.search){location.replace('/editor');return}
+    load(await api('config'));return
+  }
   $('pending').hidden=true;$('login').hidden=false;$('pair').hidden=session.password;
   $('loginGuide').textContent=session.password?'Use the password for this display.':'Request a one-time code on your e-paper display. You can set a password under Device after signing in.';
   $('entry').textContent=session.password?'Password':'Eight-digit code';

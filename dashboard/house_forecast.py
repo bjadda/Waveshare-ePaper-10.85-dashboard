@@ -47,6 +47,13 @@ def _parse(data, now):
     if len(hours) < 36:
         raise ValueError("Fewer than 36 valid forecast hours")
     result["hourly"] = [hours[ts] for ts in sorted(hours)]
+    if current.get("apparent_temperature") is not None:
+        result["feels"] = _number(current["apparent_temperature"], -150, 100)
+    daily = data.get("daily") or {}
+    for key in ("sunrise", "sunset"):
+        values = daily.get(key)
+        if isinstance(values, list) and values and type(values[0]) is int:
+            result[key] = values[0]
     return result
 
 
@@ -58,7 +65,8 @@ def fetch(lat, lon):
     """
     params = {
         "latitude": _number(lat, -90, 90), "longitude": _number(lon, -180, 180),
-        "current": ",".join((*_WEATHER, "wind_speed_10m", "relative_humidity_2m")),
+        "current": ",".join((*_WEATHER, "wind_speed_10m", "relative_humidity_2m", "apparent_temperature")),
+        "daily": "sunrise,sunset",
         "hourly": ",".join(_HOURLY), "forecast_hours": 49,
         "temperature_unit": "celsius", "wind_speed_unit": "ms",
         "timeformat": "unixtime", "timezone": "auto",

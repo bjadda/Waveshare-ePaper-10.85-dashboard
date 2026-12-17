@@ -10,7 +10,7 @@ from start import check_bundle
 ROOT=Path(__file__).resolve().parents[1]
 EMBED='52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964'
 FILES=['Start Dashboard.cmd','start.py','index.html','setup.css','setup.js','coast.svg']
-DEVICE='main.py paperboard.py studio_server.py config_server.py config dashboard device fnt icons lib studio'.split()
+DEVICE='main.py paperboard.py studio_server.py config_server.py config dashboard device fnt ink_assets icons lib studio'.split()
 
 def git(*args):
     return subprocess.check_output(['git',*args],cwd=ROOT)
