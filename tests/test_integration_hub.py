@@ -154,7 +154,8 @@ class Device(unittest.TestCase):
 
     def test_discover_map_collect_disconnect_and_refresh(self):
         ha=Mock()
-        entity={'state':'4100','entity_id':'sensor.grid_import','attributes':{'unit_of_measurement':'W'}}
+        entity={'state':'4100','entity_id':'sensor.grid_import','last_reported':int(time.time()),
+                'attributes':{'unit_of_measurement':'W'}}
         ha.get.side_effect=lambda path:[entity] if path=='/api/states' else entity
         with patch('paperboard.home_client',return_value=ha):
             start=self.stamp()
@@ -179,6 +180,11 @@ class Device(unittest.TestCase):
         c['widgets']['bambu']=True
         stock={'printer':{'status':'Printing','percentage':55,'ts':int(time.time())}}
         with patch.object(hub.hub_git,'resolve',side_effect=RuntimeError()):
+            mapped=hub.collect(c,doc,dict(stock=stock),{})
+            # Disconnecting HA cannot silently put a different printer on this tile.
+            self.assertNotIn('p1pct',mapped['fields'])
+            self.assertEqual(mapped['fields']['p1status']['value'],'Printing')
+            doc['bindings']['p1pct']=''
             live=hub.collect(c,doc,dict(stock=stock),{})
         self.assertEqual(live['providers']['github']['state'],'reconnect')
         self.assertEqual(live['fields']['p1pct']['value'],55)

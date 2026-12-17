@@ -24,7 +24,9 @@ Use a Raspberry Pi with a Waveshare 10.85-inch e-paper HAT+ connected before pow
 
 The Pi collects home and system readings about once per minute. GitHub and weather refresh roughly every 15 minutes. Changes that restart the collector may take up to 90 seconds. Missing readings show dashes. Check **Connections** for stale or disconnected services. Reconnect there or remove the saved credential. Disconnecting a previously paired Home Assistant helper only unlinks it. Revoke provider access separately when retiring a Pi.
 
-Use **Save profiles** and **Import profiles** to transfer layouts. Earlier editable Paperboard HTML exports are accepted. Only project data is read from them. Browser drafts on the Pi remain in the current tab until you apply. Offline exports use example data and a canvas renderer. Typography and artwork can differ from the Pi preview. Exports can contain personal titles and pictures. PNG and screen snapshots include visible values.
+In **Connections**, choose **Share template** to send one profile with generic names, built-in artwork and default timing. Personal photos, custom sensor IDs and schedules are omitted. Inspect the file before sharing. **Import profiles** adds a shared template as a new profile, keeping your existing dashboards and global settings. Relink custom readings and choose the timing before applying.
+
+Use **Private backup** to transfer all profiles, including photos, labels and schedules. Keep the file private. Importing a backup replaces the browser draft after confirmation. Earlier editable Paperboard HTML exports are accepted. Only project data is read from them. The Pi keeps the current rotation until you apply. Offline canvas previews can differ from the Pi. Screenshots include visible readings.
 
 ### Test a rotation
 

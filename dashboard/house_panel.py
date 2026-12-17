@@ -139,7 +139,8 @@ class Panel:
         value=e if export else g
         end=t(19,111,fmt(value/1000 if value is not None else None,2),113,'SemiBold',width=279)
         t(end+10,131,'kW',46,'Medium')
-        for y,label,v in [(190,'Imported today',fmt(h.get('today_kwh'),1)+' kWh'),(233,'Power price',fmt(h.get('price'),2)+' kr/kWh')]:
+        for y,label,v in [(190,'Imported today',fmt(h.get('today_kwh'),1)+' kWh'),
+                          (233,'Power price',fmt(h.get('price'),2)+' '+h.get('price_unit','kr/kWh'))]:
             t(26,y,label,28,width=177)
             t(407,y,v,31,'SemiBold','r',197)
         self.line(24,273,408,273)

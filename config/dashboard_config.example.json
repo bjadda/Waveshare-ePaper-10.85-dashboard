@@ -2,8 +2,8 @@
   "version": 2,
   "active_profile": "home",
   "location": {
-    "lat": 44.8240855,
-    "lon": 20.4934273
+    "lat": 0.0,
+    "lon": 0.0
   },
   "widgets": {
     "strava": false,
@@ -19,12 +19,12 @@
   },
   "integrations": {
     "bambu": {
-      "ip": "192.168....",
+      "ip": "",
       "serial": "",
       "access_code": ""
     },
     "roborock": {
-      "email": "email..."
+      "email": ""
     },
     "lastfm": {
       "api_key": "",

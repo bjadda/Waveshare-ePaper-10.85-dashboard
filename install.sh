@@ -36,6 +36,13 @@ prompt_value() {
   printf '%s' "$value"
 }
 
+prompt_secret() {
+  local value
+  read -r -s -p "$1: " value </dev/tty || return 1
+  printf '\n' >&2
+  printf '%s' "$value"
+}
+
 prompt_yes_no() {
   local prompt="$1"
   local default="$2"
@@ -133,11 +140,12 @@ fi
 
 configure_new_dashboard() (
   umask 077
-  echo "Set your location for weather and sunrise/sunset calculations."
-  GPS_LAT="$(prompt_value 'GPS latitude' 44.8240855)"
-  GPS_LON="$(prompt_value 'GPS longitude' 20.4934273)"
-  if ! validate_float "$GPS_LAT" || ! validate_float "$GPS_LON"; then
-    error "Latitude/longitude must be numeric values (example: 44.8240855, 20.4934273)."
+  echo "Set a location for weather and sunrise/sunset. Leave both values at zero to skip."
+  GPS_LAT="$(prompt_value 'GPS latitude' 0.0)"
+  GPS_LON="$(prompt_value 'GPS longitude' 0.0)"
+  if ! validate_float "$GPS_LAT" || ! validate_float "$GPS_LON" ||
+      ! awk -v lat="$GPS_LAT" -v lon="$GPS_LON" 'BEGIN { exit !(lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) }'; then
+    error "Use a latitude between -90 and 90 and a longitude between -180 and 180."
     exit 1
   fi
 
@@ -145,7 +153,7 @@ configure_new_dashboard() (
   ENABLE_STRAVA="$(prompt_yes_no 'Strava (activity stats)' n)"
   ENABLE_BAMBU="$(prompt_yes_no 'Bambu Lab (3D printer status)' n)"
   ENABLE_ROBOROCK="$(prompt_yes_no 'Roborock (vacuum status)' n)"
-  ENABLE_ANTIGRAVITY="$(prompt_yes_no 'Antigravity (usage limits)' n)"
+  ENABLE_ANTIGRAVITY="$(prompt_yes_no 'Antigravity (requires your own OAuth client, see docs/legacy-privacy.md)' n)"
   ENABLE_CLAUDE="$(prompt_yes_no 'Claude (usage limits)' n)"
   ENABLE_OPENAI="$(prompt_yes_no 'OpenAI/Codex (usage limits)' n)"
   ENABLE_SPOTIFY="$(prompt_yes_no 'Spotify via Last.fm (now playing)' n)"
@@ -158,9 +166,9 @@ configure_new_dashboard() (
   LASTFM_USERNAME=""
 
   if [ "$ENABLE_BAMBU" = "True" ]; then
-    BAMBU_IP="$(prompt_value 'Bambu printer IP address' '192.168.1.100')"
+    BAMBU_IP="$(prompt_value 'Bambu printer IP address' '')"
     BAMBU_SERIAL="$(prompt_value 'Bambu printer Serial Number' '')"
-    BAMBU_ACCESS_CODE="$(prompt_value 'Bambu printer Access Code' '')"
+    BAMBU_ACCESS_CODE="$(prompt_secret 'Bambu printer Access Code')"
   fi
 
   if [ "$ENABLE_ROBOROCK" = "True" ]; then
@@ -168,7 +176,7 @@ configure_new_dashboard() (
   fi
 
   if [ "$ENABLE_SPOTIFY" = "True" ]; then
-    LASTFM_API_KEY="$(prompt_value 'Last.fm API Key' '')"
+    LASTFM_API_KEY="$(prompt_secret 'Last.fm API Key')"
     LASTFM_USERNAME="$(prompt_value 'Last.fm Username' '')"
   fi
 

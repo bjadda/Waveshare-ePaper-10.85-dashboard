@@ -15,6 +15,8 @@ import asyncio
 import pickle
 import subprocess
 import urllib.parse
+from getpass import getpass
+from dashboard.private_store import private_file
 from collections import deque
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -606,8 +608,19 @@ def fetch_github_data():
     headers = github_headers()
     results = []
     failures = 0
-    for repo in repos[:4]:
+    for index, repo in enumerate(repos[:4]):
         repo = repo.strip()
+        if index == 0 and os.environ.get('PAPERBOARD_SERVICE') == '1':
+            # All three dashboard modes run in this process. Reuse the Hub
+            # poll for the shared repository, retaining the other three below.
+            from dashboard import hub_sources
+            token = headers.get('Authorization', '').removeprefix('Bearer ')
+            result = hub_sources.classic_github(repo, token, int(time.time()))
+            if result is not None:
+                results.append(result)
+            else:
+                failures += 1
+            continue
         base = f"https://api.github.com/repos/{repo}"
         pulls = net.get_json(f"{base}/pulls?state=open&per_page=100", headers=headers, timeout=10)
         issues = net.get_json(f"{base}/issues?state=open&per_page=100", headers=headers, timeout=10)
@@ -797,7 +810,8 @@ def auth_antigravity():
     if not ENABLE_ANTIGRAVITY: return
     try:
         from dashboard import antigravity
-        success = antigravity.interactive_auth() if _can_prompt() else antigravity.load_tokens()
+        success = (antigravity.interactive_auth() if _can_prompt()
+                   else antigravity.client_credentials() and antigravity.load_tokens())
         if not success:
             ENABLE_ANTIGRAVITY = False
             print("Antigravity widget is disabled.")
@@ -844,7 +858,7 @@ def auth_strava():
         ENABLE_STRAVA = False
         return
 
-    c_secret = input("Enter Strava Client Secret: ").strip()
+    c_secret = getpass("Enter Strava Client Secret: ").strip()
 
     auth_url = (
         f"{API_ENDPOINTS['strava_auth']}?"
@@ -860,7 +874,7 @@ def auth_strava():
     print("Click 'Authorize'. You will be redirected to an empty/error page (localhost).")
     print("Look at the address bar. Copy the 'code' parameter.")
 
-    code_input = input("Enter the 'code' from the URL (or paste the full URL): ").strip()
+    code_input = getpass("Enter the 'code' from the URL (or paste the full URL): ").strip()
 
     if not code_input:
         print("Authorization cancelled. Strava is disabled.\n")
@@ -881,17 +895,17 @@ def auth_strava():
     data = {'client_id': c_id, 'client_secret': c_secret, 'code': code, 'grant_type': 'authorization_code'}
 
     try:
-        resp = requests.post(API_ENDPOINTS['strava_token'], data=data)
+        resp = requests.post(API_ENDPOINTS['strava_token'], data=data, timeout=20)
         resp.raise_for_status()
         token_data = resp.json()
         token_data['client_id'] = c_id
         token_data['client_secret'] = c_secret
 
-        with open(STRAVA_CONF['TOKEN_FILE'], 'w') as f:
+        with private_file(STRAVA_CONF['TOKEN_FILE']) as f:
             json.dump(token_data, f, indent=4)
         print("Strava Authorization Successful!\n")
     except Exception as e:
-        print(f"Failed to fetch Strava tokens: {e}")
+        print(f"Failed to fetch Strava tokens: {type(e).__name__}")
         ENABLE_STRAVA = False
 
 
@@ -911,7 +925,7 @@ def fetch_strava_data():
             new_token['client_id'] = c_id
             new_token['client_secret'] = c_secret
             token_data = new_token
-            with open(STRAVA_CONF['TOKEN_FILE'], 'w') as f:
+            with private_file(STRAVA_CONF['TOKEN_FILE']) as f:
                 json.dump(token_data, f, indent=4)
         else:
             return None
@@ -989,10 +1003,10 @@ def auth_roborock(email):
     async def _do_auth():
         web_api = RoborockApiClient(username=email)
         await web_api.request_code()
-        code = input(f"Enter 6-digit Roborock auth code sent to {email} (or press Enter to disable): ").strip()
+        code = getpass("Enter 6-digit Roborock auth code sent to your email (or press Enter to disable): ").strip()
         if not code: return None
         user_data = await web_api.code_login(code)
-        with open(ROBOROCK_TOKEN_FILE, "wb") as f: pickle.dump(user_data, f)
+        with private_file(ROBOROCK_TOKEN_FILE, binary=True) as f: pickle.dump(user_data, f)
         print("Roborock Authorization Successful!\n")
         return user_data
 
@@ -1005,7 +1019,7 @@ def auth_roborock(email):
             ENABLE_ROBOROCK = False
         return user_data
     except Exception as e:
-        print(f"Failed to auth Roborock: {e}")
+        print(f"Failed to auth Roborock: {type(e).__name__}")
         ENABLE_ROBOROCK = False
         return None
 
@@ -1060,7 +1074,7 @@ def roborock_update_thread(user_data, email):
                             'ref_area': ref_area, 'pct': pct, 'last_date': last_date
                         }
             except Exception as e:
-                logging.error(f"Roborock error: {e}")
+                logging.error(f"Roborock error: {type(e).__name__}")
             await asyncio.sleep(60)
 
     loop = asyncio.new_event_loop()
@@ -1076,7 +1090,7 @@ def update_data_thread():
             import bambulabs_api as bl
             global_printer = bl.Printer(PRINTER_CONF['IP'], PRINTER_CONF['ACCESS_CODE'], PRINTER_CONF['SERIAL'])
         except Exception as e:
-            logging.error(f"Bambu init error: {e}")
+            logging.error(f"Bambu init error: {type(e).__name__}")
             global_printer = None
 
     is_connected = False
@@ -1084,7 +1098,7 @@ def update_data_thread():
     while True:
         now = time.time()
 
-        if now - data_store.last_update['weather'] > refresh_seconds('weather', 600):
+        if (LOCATION_LAT or LOCATION_LON) and now - data_store.last_update['weather'] > refresh_seconds('weather', 600):
             weather_url = f"{API_ENDPOINTS['weather']}?latitude={LOCATION_LAT}&longitude={LOCATION_LON}&current=temperature_2m,relative_humidity_2m,surface_pressure,wind_speed_10m,wind_direction_10m,weather_code,is_day,uv_index&hourly=temperature_2m,precipitation_probability,weather_code,cloud_cover&timezone=auto&forecast_days=2"
             aqi_url = f"{API_ENDPOINTS['aqi']}?latitude={LOCATION_LAT}&longitude={LOCATION_LON}&current=european_aqi&timezone=auto"
             w_data = net.get_json(weather_url)
@@ -1200,7 +1214,7 @@ def update_data_thread():
                     creds = Credentials.from_authorized_user_file(GMAIL_TOKEN_PATH, GMAIL_SCOPES)
                     if creds and creds.expired and creds.refresh_token:
                         creds.refresh(Request())
-                        with open(GMAIL_TOKEN_PATH, 'w') as t: t.write(creds.to_json())
+                        with private_file(GMAIL_TOKEN_PATH) as t: t.write(creds.to_json())
                 if creds and creds.valid:
                     service = build('gmail', 'v1', credentials=creds, cache_discovery=False)
                     label_info = service.users().labels().get(userId='me', id='INBOX').execute()
@@ -1221,7 +1235,7 @@ def update_data_thread():
                     else:
                         data_store.calendar = calendar_data
             except Exception as e:
-                logging.error(f"Calendar update error: {e}")
+                logging.error(f"Calendar update error: {type(e).__name__}")
                 with data_store.lock:
                     data_store.calendar['error'] = True
             data_store.last_update['calendar'] = now
@@ -1236,7 +1250,7 @@ def update_data_thread():
                     else:
                         data_store.homeassistant = ha_data
             except Exception as e:
-                logging.error(f"Home Assistant update error: {e}")
+                logging.error(f"Home Assistant update error: {type(e).__name__}")
                 with data_store.lock:
                     data_store.homeassistant['error'] = True
             data_store.last_update['homeassistant'] = now
@@ -1252,7 +1266,7 @@ def update_data_thread():
                     else:
                         data_store.github = github_data
             except Exception as e:
-                logging.error(f"GitHub update error: {e}")
+                logging.error(f"GitHub update error: {type(e).__name__}")
                 with data_store.lock:
                     data_store.github['error'] = True
             data_store.last_update['github'] = now
@@ -1274,7 +1288,7 @@ def update_data_thread():
                     with data_store.lock:
                         data_store.claude['error'] = True
             except Exception as e:
-                logging.error(f"Claude update error: {e}")
+                logging.error(f"Claude update error: {type(e).__name__}")
                 with data_store.lock:
                     data_store.claude['error'] = True
             data_store.last_update['claude'] = now
@@ -1296,7 +1310,7 @@ def update_data_thread():
                     with data_store.lock:
                         data_store.openai['error'] = True
             except Exception as e:
-                logging.error(f"OpenAI / Codex update error: {e}")
+                logging.error(f"OpenAI / Codex update error: {type(e).__name__}")
                 with data_store.lock:
                     data_store.openai['error'] = True
             data_store.last_update['openai'] = now
@@ -1318,7 +1332,7 @@ def update_data_thread():
                     with data_store.lock:
                         data_store.antigravity['error'] = True
             except Exception as e:
-                logging.error(f"Antigravity update error: {e}")
+                logging.error(f"Antigravity update error: {type(e).__name__}")
                 with data_store.lock:
                     data_store.antigravity['error'] = True
             data_store.last_update['antigravity'] = now

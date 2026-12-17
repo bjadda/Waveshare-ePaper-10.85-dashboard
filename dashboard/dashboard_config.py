@@ -221,8 +221,8 @@ def default_config(defaults):
         'sources': board_config.sources({}),
         'active_profile': active_profile,
         'location': {
-            'lat': float_value(defaults.get('location_lat'), 44.8240855),
-            'lon': float_value(defaults.get('location_lon'), 20.4934273)
+            'lat': float_value(defaults.get('location_lat'), 0.0),
+            'lon': float_value(defaults.get('location_lon'), 0.0)
         },
         'widgets': {
             key: bool_value(defaults.get('widgets', {}).get(key), False)

@@ -73,8 +73,16 @@ Some widgets use OAuth tokens or provider API keys. Keep these points in mind:
 - First-run auth flows may print URLs containing short-lived authorization codes.
 - Saved token files should be treated like passwords.
 - The OpenAI/Codex widget can reuse local Codex CLI auth or an OpenAI Admin API key.
-- The Antigravity helper includes public native-client OAuth identifiers. Those are not local secrets, but saved refresh tokens are.
+- The optional Antigravity helper needs a locally configured OAuth client. Avoid publishing client credentials, refresh tokens or error response bodies.
 - If a token is accidentally shared, revoke it with the provider and delete the local token file before re-authenticating.
+
+## Sharing and upgrade checks
+
+Choose **Share template** to export one profile with generic labels, public field roles, built-in pictures and default timing. Camera images, account settings, photos, saved names, custom sensor IDs and overnight schedules stay out of this file. The layout can still indicate the kinds of devices you own. Review it before posting.
+
+**Private backup** contains your photos, their labels and all profiles. It does not back up integration keys. Keep backup files, the SD card and any editor HTML you saved private. Screenshots can expose live readings.
+
+Upgrade with the current installer. Earlier versions contained legacy OAuth client configuration. A new release does not remove local copies, forks or past Git commits. Revoke compromised personal credentials at their provider. See [GitHub's guidance on sensitive data](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository).
 
 ## Hardware Safety
 

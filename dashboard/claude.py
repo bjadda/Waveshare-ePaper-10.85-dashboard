@@ -12,6 +12,12 @@ import logging
 from pathlib import Path
 from datetime import datetime, timezone
 import requests
+from getpass import getpass
+
+if __package__:
+    from .private_store import private_file
+else:
+    from private_store import private_file
 
 # --- Configuration ---
 SCRIPT_DIR = Path(__file__).resolve().parent.parent
@@ -28,14 +34,15 @@ SCOPES = "user:inference user:profile"
 REFRESH_BUFFER_SEC = 600
 USER_AGENT = "claude-code/2.0.32"
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(message)s",
-    handlers=[
-        logging.FileHandler(LOG_FILE),
-        logging.StreamHandler(sys.stdout),
-    ],
-)
+if __name__ == "__main__":
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(message)s",
+        handlers=[
+            logging.FileHandler(LOG_FILE),
+            logging.StreamHandler(sys.stdout),
+        ],
+    )
 log = logging.getLogger(__name__)
 
 
@@ -60,8 +67,8 @@ def load_credentials() -> dict | None:
 
 
 def save_credentials(creds: dict):
-    CREDENTIALS_FILE.write_text(json.dumps(creds, indent=2))
-    os.chmod(CREDENTIALS_FILE, 0o600)
+    with private_file(CREDENTIALS_FILE) as stream:
+        json.dump(creds, stream, indent=2)
 
 
 def token_is_expired(creds: dict) -> bool:
@@ -98,7 +105,7 @@ def interactive_auth() -> bool:
     print("3. After login, copy the FULL URL from the browser address bar.")
     print("   (It will look like http://localhost:18924/callback?code=...&state=...)\n")
 
-    callback_url = input("Paste the full callback URL here (or press Enter to disable): ").strip()
+    callback_url = getpass("Paste the full callback URL here (or press Enter to disable): ").strip()
 
     if not callback_url:
         print("Authorization cancelled. Claude widget is disabled.\n")
@@ -132,7 +139,7 @@ def interactive_auth() -> bool:
     try:
         resp = requests.post(TOKEN_URL, json=payload, timeout=15)
         if resp.status_code != 200:
-            print(f"Token exchange failed: {resp.status_code} {resp.text}")
+            print(f"Token exchange failed: {resp.status_code}")
             return False
 
         data = resp.json()
@@ -147,7 +154,7 @@ def interactive_auth() -> bool:
         print("Claude Authorization Successful!\n")
         return True
     except Exception as e:
-        print(f"Failed to fetch Claude tokens: {e}")
+        print(f"Failed to fetch Claude tokens: {type(e).__name__}")
         return False
 
 
@@ -165,7 +172,7 @@ def refresh_access_token(creds: dict) -> dict | None:
     try:
         resp = requests.post(TOKEN_URL, json=payload, timeout=15)
         if resp.status_code != 200:
-            log.error(f"Token refresh failed: {resp.status_code} {resp.text}")
+            log.error(f"Token refresh failed: {resp.status_code}")
             return None
         data = resp.json()
         creds["accessToken"] = data.get("access_token")
@@ -175,7 +182,7 @@ def refresh_access_token(creds: dict) -> dict | None:
         save_credentials(creds)
         return creds
     except requests.RequestException as e:
-        log.error(f"Network error during refresh: {e}")
+        log.error(f"Network error during refresh: {type(e).__name__}")
         return None
 
 
@@ -196,11 +203,11 @@ def fetch_usage(access_token: str) -> dict | None:
             log.warning(f"Usage request returned {resp.status_code}")
             return None
         if resp.status_code != 200:
-            log.error(f"Usage request failed: {resp.status_code} {resp.text}")
+            log.error(f"Usage request failed: {resp.status_code}")
             return None
         return resp.json()
     except requests.RequestException as e:
-        log.error(f"Network error fetching usage: {e}")
+        log.error(f"Network error fetching usage: {type(e).__name__}")
         return None
 
 

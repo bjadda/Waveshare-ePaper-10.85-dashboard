@@ -74,7 +74,9 @@ def check_bundle(stream):
                     or any(name in path.parts for name in (".git", ".ssh", ".venv", "__pycache__"))
                     or path.name in {"dashboard_config.json", "config.env", ".env", "token.json",
                                      "auth.json", "credentials.json", "roborock_session.pkl"}
-                    or path.name.endswith(("_token.json", "_creds.json", ".pem", ".key"))):
+                    or path.name.startswith((".provider-", "Paperboard-profiles", "Paperboard-Home"))
+                    or path.name in {"hub.json","hub-live.json","news-settings.json","news-cache.json","github-client-id"}
+                    or path.name.endswith(("_token.json", "_creds.json", ".pem", ".key", ".log"))):
                 raise SetupError("Unsafe file in the installation bundle. Extract a fresh release.")
             if entry.isfile() and str(path) == "device/install-device.sh":
                 installer = True

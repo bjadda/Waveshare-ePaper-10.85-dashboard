@@ -29,6 +29,15 @@ Thumbs.db
 # lgpio notification pipes
 .lgd-nfy*
 hub.json
+.provider-*
+.env
+*.pem
+*.key
+Paperboard-profiles*.json
+Paperboard-Home*
+hub-live.json
+news-settings.json
+news-cache.json
 github-client-id
 studio/editor/index.html
 studio/editor/editor.js

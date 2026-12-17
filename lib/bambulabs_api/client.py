@@ -126,12 +126,11 @@ class Printer:
         """
         self.camera_client.stop()
 
-    def connect(self):
-        """
-        Connect to the printer
-        """
+    def connect(self, *, camera: bool = False):
+        """Connect for telemetry. Image collection requires explicit opt-in."""
         self.mqtt_start()
-        self.camera_start()
+        if camera:
+            self.camera_start()
 
     def disconnect(self):
         """

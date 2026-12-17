@@ -11,6 +11,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import requests
+from getpass import getpass
+
+if __package__:
+    from .private_store import private_file
+else:
+    from private_store import private_file
 
 # --- Configuration ---
 SCRIPT_DIR = Path(__file__).resolve().parent.parent
@@ -28,14 +34,15 @@ OPENAI_API_BASE_URL = "https://api.openai.com/v1"
 DEFAULT_MODEL_FILTERS = ["gpt-5-codex", "gpt-5.3-codex", "codex-mini-latest"]
 DEFAULT_LABEL = "OPENAI / CODEX"
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(message)s",
-    handlers=[
-        logging.FileHandler(LOG_FILE),
-        logging.StreamHandler(sys.stdout),
-    ],
-)
+if __name__ == "__main__":
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(message)s",
+        handlers=[
+            logging.FileHandler(LOG_FILE),
+            logging.StreamHandler(sys.stdout),
+        ],
+    )
 log = logging.getLogger(__name__)
 
 
@@ -61,11 +68,8 @@ def write_json(path: Path, payload: dict):
 
 
 def write_secure_json(path: Path, payload: dict):
-    write_json(path, payload)
-    try:
-        os.chmod(path, 0o600)
-    except OSError:
-        pass
+    with private_file(path) as stream:
+        json.dump(payload, stream, indent=2)
 
 
 def load_json(path: Path) -> dict | None:
@@ -157,7 +161,7 @@ def interactive_auth(defaults: dict | None = None) -> bool:
     print("\nPreferred setup: sign in with the Codex CLI (`codex`) so the widget can reuse ~/.codex/auth.json.")
     print("Fallback setup: provide an OpenAI Admin API key for organization usage totals.\n")
 
-    api_key = input("OpenAI Admin API Key (or press Enter to skip and disable): ").strip()
+    api_key = getpass("OpenAI Admin API Key (or press Enter to skip and disable): ").strip()
     if not api_key:
         print("Authorization skipped. Enable Codex CLI login first if you want plan/rate-limit data.\n")
         return False
@@ -260,7 +264,7 @@ def refresh_codex_auth(auth: dict) -> dict | None:
     try:
         resp = requests.post(CODEX_TOKEN_URL, json=payload, timeout=20)
         if resp.status_code != 200:
-            log.error(f"Codex token refresh failed: {resp.status_code} {resp.text}")
+            log.error(f"Codex token refresh failed: {resp.status_code}")
             return None
 
         refreshed = resp.json()
@@ -274,7 +278,7 @@ def refresh_codex_auth(auth: dict) -> dict | None:
         save_codex_auth(updated_auth)
         return updated_auth
     except requests.RequestException as e:
-        log.error(f"Network error refreshing Codex auth: {e}")
+        log.error(f"Network error refreshing Codex auth: {type(e).__name__}")
         return None
 
 
@@ -290,14 +294,14 @@ def fetch_codex_usage(access_token: str, account_id: str | None = None) -> dict 
     try:
         resp = requests.get(CODEX_USAGE_URL, headers=headers, timeout=20)
         if resp.status_code in [401, 403, 429]:
-            log.warning(f"Codex usage request returned {resp.status_code}: {resp.text[:200]}")
+            log.warning(f"Codex usage request returned {resp.status_code}")
             return None
         if resp.status_code != 200:
-            log.error(f"Codex usage request failed: {resp.status_code} {resp.text[:200]}")
+            log.error(f"Codex usage request failed: {resp.status_code}")
             return None
         return resp.json()
     except requests.RequestException as e:
-        log.error(f"Network error fetching Codex usage: {e}")
+        log.error(f"Network error fetching Codex usage: {type(e).__name__}")
         return None
 
 
@@ -368,14 +372,14 @@ def make_openai_admin_request(endpoint: str, api_key: str, params: dict | None =
     try:
         resp = requests.get(f"{OPENAI_API_BASE_URL}{endpoint}", headers=headers, params=params, timeout=20)
         if resp.status_code in [401, 403, 429]:
-            log.warning(f"OpenAI admin request returned {resp.status_code}: {resp.text[:200]}")
+            log.warning(f"OpenAI admin request returned {resp.status_code}")
             return None
         if resp.status_code != 200:
-            log.error(f"OpenAI admin request failed: {resp.status_code} {resp.text[:200]}")
+            log.error(f"OpenAI admin request failed: {resp.status_code}")
             return None
         return resp.json()
     except requests.RequestException as e:
-        log.error(f"Network error fetching OpenAI organization usage: {e}")
+        log.error(f"Network error fetching OpenAI organization usage: {type(e).__name__}")
         return None
 
 
@@ -511,7 +515,7 @@ def fetch_and_save_usage():
                 save_usage(build_codex_status_output(codex_auth))
                 return
             except Exception as e:
-                log.warning(f"Codex ChatGPT usage path failed, falling back if possible: {e}")
+                log.warning(f"Codex ChatGPT usage path failed, falling back if possible: {type(e).__name__}")
         elif auth_mode == "apikey" and not load_dashboard_credentials():
             save_usage({
                 "updated_at": current_iso(),
@@ -537,7 +541,7 @@ def main():
     try:
         fetch_and_save_usage()
     except Exception as e:
-        log.error(f"OpenAI / Codex usage fetch failed: {e}")
+        log.error(f"OpenAI / Codex usage fetch failed: {type(e).__name__}")
         write_error("fetch_failed", str(e))
         sys.exit(1)
 

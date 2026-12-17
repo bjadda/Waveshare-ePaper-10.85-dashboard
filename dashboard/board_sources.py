@@ -82,7 +82,10 @@ def _sensor(data, entity, custom):
     if not label or label == entity:
         label = attrs.get("friendly_name") or entity.split(".")[-1].replace("_", " ")
     unit = custom.get("unit") or attrs.get("unit_of_measurement")
-    return {"label": _text(label), "value": raw, "unit": _text(unit, 20)}
+    sensor = {"label": _text(label), "value": raw, "unit": _text(unit, 20)}
+    if "last_reported" in data or "last_updated" in data:
+        sensor["ts"] = house_readings.reported_at(data)
+    return sensor
 
 
 def _service_history(entity, sensors, previous, now):
@@ -309,12 +312,16 @@ def _github(repo, token):
     return result
 
 
-def _repository(settings, stock, now):
+def _repository(settings, stock, now, shared_github=None):
     repos = settings.get("repositories") or []
     if not repos or not _REPO.fullmatch(repos[0]) or repos[0].split("/")[1] in (".", ".."):
         return {}
     repo = repos[0]
     token = settings.get("token") or ""
+    if shared_github is not None:
+        # Managed installs already collect metadata, activity and workflow data.
+        # An independent standalone reader keeps its three-request budget.
+        return shared_github(repo, token, now)
     result = dict(_cached(("github", repo, hash(token)), now, 900, lambda: _github(repo, token)))
     if _fresh(stock, now):
         for item in stock.get("repos") or []:
@@ -373,7 +380,7 @@ def _system():
     return result
 
 
-def fetch(client, config, stock, previous=None):
+def fetch(client, config, stock, previous=None, *, shared_github=None):
     """Poll each requested entity once, independently of the display refresh."""
     now = int(time.time())
     stock = stock or {}
@@ -422,11 +429,15 @@ def fetch(client, config, stock, previous=None):
             rows, history = _prices(client, entity, states[entity], now)
             if rows:
                 result["prices"], result["price_history"] = rows, history
+                result["price_source"] = entity
+                result["price_unit"] = house_readings.price_unit(
+                    (states[entity].get("attributes") or {}).get("unit_of_measurement"))
                 break
     calendar = stock.get("calendar", {}) if enabled.get("calendar") else {}
     usage = stock.get("openai", {}) if enabled.get("openai") else {}
     result["events"] = _events(client, [] if offline else sources.get("events", []), states, calendar, now)
     result["codex"] = _codex(sources.get("codex", []), sensors, usage, now)
     if enabled.get("github"):
-        result["github"] = _repository(settings.get("github", {}), stock.get("github", {}), now)
+        result["github"] = _repository(settings.get("github", {}), stock.get("github", {}), now,
+                                        shared_github)
     return result

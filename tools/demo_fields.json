@@ -1,0 +1,29 @@
+{
+  "time": "2026-06-18T13:24:00",
+  "currency": "EUR",
+  "values": {
+    "living": 20.7, "bedroom": 18.5, "workshop": 19.8, "outside": 4.5,
+    "co2": 683, "indoorRH": 46, "bedRH": 51, "humidity": 77,
+    "feels": 2, "wind": 4.2, "rain": 15, "sunrise": 420, "sunset": 1170,
+    "weather": "Clear", "skyPhase": "Daylight",
+    "grid": 1.7, "rate": 0.24, "daily": 16.2, "solar": 0.58, "peak": 3.8,
+    "hourGoal": 5, "hourEstimate": 2.4, "todayCost": 3.6, "monthEnergy": 342,
+    "monthCost": 85.7, "highHour": 4.18, "meter": 23000,
+    "tvNow": 13, "tvToday": 0.29, "tvMonth": 8.7,
+    "serverNow": 28, "serverToday": 0.37, "serverMonth": 10.8,
+    "lightsOn": 2, "door": false, "luxUp": 300, "luxDown": 230,
+    "motionUp": false, "motionDown": true, "motionBattery": 81, "climateBattery": 92,
+    "fridgeGoal": 4, "freezerGoal": -18, "deskPrinter": "Idle", "washLast": "Finished",
+    "washPower": 0, "robotFilter": 85,
+    "charge": 74, "fullRange": 400, "chargePower": 0, "target": 90, "cable": false,
+    "p1pct": 72, "p1total": 310, "p1left": 38, "p1nozzle": 218, "p1bed": 56,
+    "p2pct": 100, "p2total": 80, "p2left": 0, "p2nozzle": 24, "p2bed": 23,
+    "cpu1": 27, "cpu2": 19, "ram1": 52, "ram2": 38, "internet": 24,
+    "ha": 9, "router": 3, "bridge": 11, "dns": 7, "backup": 20,
+    "primary": 12, "secondary": 21, "uptime24": 100, "uptime30": 99.95, "cluster": "Up",
+    "repo": "example/field-notes", "branch": "main", "prs": 2, "reviews": 1, "issues": 3,
+    "buildTime": 4, "build": "Passed", "shortUse": 26, "weeklyUse": 45
+  },
+  "events": [[810,"Studio tour"], [900,"Reading club"], [960,"Groceries"], [1065,"Pottery class"], [1170,"Dinner"]],
+  "prices": [0.24,0.22,0.19,0.21,0.25,0.27,0.3,0.26,0.24,0.20,0.18,0.15]
+}

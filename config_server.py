@@ -20,8 +20,8 @@ DEFAULTS = dashboard_defaults.dashboard_config_defaults()
 
 LOG_SOURCES = {
     'dashboard': 'dashboard.log',
-    'claude': os.path.join('dashboard', 'claude_monitor.log'),
-    'openai': os.path.join('dashboard', 'openai_monitor.log'),
+    'claude': 'claude_monitor.log',
+    'openai': 'openai_monitor.log',
     'limits': 'limits.log',
 }
 
@@ -29,8 +29,8 @@ DEBUG_FILES = {
     'dashboard_config.json': 'dashboard_config.json',
     'dashboard.log': 'dashboard.log',
     'dashboard.log.1': 'dashboard.log.1',
-    'claude_monitor.log': os.path.join('dashboard', 'claude_monitor.log'),
-    'openai_monitor.log': os.path.join('dashboard', 'openai_monitor.log'),
+    'claude_monitor.log': 'claude_monitor.log',
+    'openai_monitor.log': 'openai_monitor.log',
     'limits.log': 'limits.log',
     'usage.json': 'usage.json',
     'openai_usage.json': 'openai_usage.json',
@@ -38,7 +38,6 @@ DEBUG_FILES = {
     'roborock_stats.json': 'roborock_stats.json',
 }
 
-SECRET_KEY_RE = re.compile(r'(token|secret|password|access_code|api[_-]?key|authorization|cookie|credential|client_secret)', re.I)
 BEARER_RE = re.compile(r'(?i)(bearer\s+)[a-z0-9._~+/=-]+')
 SECRET_ASSIGN_RE = re.compile(r"(?i)(token|secret|password|access_code|api[_-]?key|authorization|cookie|credential|client_secret)([\"']?\s*[:=]\s*[\"']?)[^\"'\s,}]+")
 
@@ -1659,16 +1658,6 @@ def safe_repo_path(relative_path):
     return path
 
 
-def redact_json(value, key=''):
-    if SECRET_KEY_RE.search(str(key)):
-        return '[redacted]'
-    if isinstance(value, dict):
-        return {item_key: redact_json(item_value, item_key) for item_key, item_value in value.items()}
-    if isinstance(value, list):
-        return [redact_json(item, key) for item in value]
-    return value
-
-
 def redact_text(text):
     text = BEARER_RE.sub(r'\1[redacted]', text)
     return SECRET_ASSIGN_RE.sub(lambda match: '%s%s[redacted]' % (match.group(1), match.group(2)), text)
@@ -1706,7 +1695,11 @@ def service_status():
     }.items():
         try:
             result = subprocess.run(args, capture_output=True, text=True, timeout=5)
-            status[name] = (result.stdout or result.stderr).strip() or 'unknown'
+            state = result.stdout.strip()
+            status[name] = state if state in (
+                'active', 'inactive', 'failed', 'activating', 'deactivating',
+                'reloading', 'enabled', 'disabled', 'static', 'masked',
+            ) else 'unknown'
         except (OSError, subprocess.TimeoutExpired):
             status[name] = 'unavailable'
     return status
@@ -1714,17 +1707,18 @@ def service_status():
 
 def collect_diagnostics():
     config = dashboard_config.config_for_public_response(BASE_DIR, DEFAULTS)
+    # Allowlist diagnostics. A URL, path, caption or log can carry personal data
+    # even when none of the keys look like credentials.
     return {
         'generated_at': utc_now(),
         'python': sys.version.split()[0],
-        'platform': platform.platform(),
-        'config_path': dashboard_config.config_path(BASE_DIR),
-        'active_profile': config.get('active_profile'),
-        'enabled_widgets': [key for key, enabled in config.get('widgets', {}).items() if enabled],
+        'platform': platform.system(),
+        'enabled_widgets': [key for key in dashboard_registry.WIDGET_REGISTRY
+                            if config.get('widgets', {}).get(key)],
         'service': service_status(),
         'files': {name: file_status(relative_path) for name, relative_path in DEBUG_FILES.items()},
-        'registry': dashboard_registry.metadata(),
-        'config': redact_json(config),
+        'config_version': dashboard_config.CONFIG_VERSION,
+        'profile_count': len(config.get('profiles', {})),
     }
 
 
@@ -1732,11 +1726,6 @@ def build_debug_bundle():
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, 'w', compression=zipfile.ZIP_DEFLATED) as bundle:
         bundle.writestr('diagnostics.json', json.dumps(collect_diagnostics(), indent=2))
-        for name, relative_path in DEBUG_FILES.items():
-            if not os.path.exists(safe_repo_path(relative_path)):
-                continue
-            content = tail_file(relative_path, lines=1000, max_bytes=512000)
-            bundle.writestr(os.path.join('files', name + '.redacted.txt'), content)
     return buffer.getvalue()
 
 

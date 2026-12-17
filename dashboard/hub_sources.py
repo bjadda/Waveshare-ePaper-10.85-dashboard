@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import logging
 import math
 import re
 import ssl
@@ -16,6 +17,7 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Callable
 
 import requests
 
@@ -246,7 +248,7 @@ def _number(raw):
     try:
         val = float(raw)
         if math.isfinite(val) and abs(val) < 1e14:
-            return int(val) if val.is_integer() else round(val, 5)
+            return int(val) if val.is_integer() else round(val, 9 if abs(val) < .001 else 5)
     except (ValueError, OverflowError):
         pass
     return None
@@ -389,7 +391,30 @@ def _classify(config, identity, entity, label):
     return group, hint, _device(group, config)
 
 
-def _reading(entity, row, now):
+def max_age(key, unit=""):
+    """HA freshness windows in seconds, independent of the Pi polling rate.
+
+    Prefer last_reported over last_updated. A binary switch or target setting
+    can legitimately remain unchanged for weeks on event-only integrations.
+    """
+    if unit.lower() in ("kw", "w", "mw") or key in (
+            "grid", "export", "solar", "chargePower", "washPower", "tvNow", "serverNow",
+            "robotProgress", "p1pct", "p2pct", "p1left", "p2left", "p1layer", "p2layer"):
+        return 600
+    meta = _FIELDS.get(key, {})
+    if meta.get("group") in ("lab", "network"):
+        return 1800
+    if meta.get("type") == "bool" or key in ("hourGoal", "target", "fridgeGoal", "freezerGoal",
+                                             "washLast", "motionBattery", "climateBattery"):
+        return 30 * 86400
+    if unit.lower() in ("°c", "°f", "ppm") or meta.get("group") in ("rooms", "weather"):
+        return 6 * 3600
+    if key in ("rate", "hourEstimate", "rateRoom"):
+        return 2 * 3600
+    return 36 * 3600
+
+
+def _reading(entity, row, now, key=""):
     attrs = row.get("attributes") or {}
     if not isinstance(attrs, dict):
         return None
@@ -403,8 +428,7 @@ def _reading(entity, row, now):
         if str(raw).lower() not in _UNKNOWN:
             raw = attrs.get("battery_level")
         label, unit = label + " battery", "%"
-    ts = (board_sources._stamp(row.get("last_reported")) or
-          board_sources._stamp(row.get("last_updated")) or now)
+    ts = house_readings.reported_at(row)
     val = None
     kind = "number" if unit else "text"
     text = str(raw).strip().lower()
@@ -425,7 +449,7 @@ def _reading(entity, row, now):
         else:
             return None
     state = "live" if val is not None else "unavailable"
-    if unit.lower() in ("kw", "w", "mw") and val is not None and not -60 <= now - ts <= 600:
+    if val is not None and not -60 <= now - ts <= max_age(key, unit):
         state, val = "stale", None
     return dict(id=entity, label=label, value=val, unit=unit, type=kind, state=state, ts=ts)
 
@@ -448,9 +472,11 @@ def discover(config, client=None):
         if entity.startswith("vacuum.") and isinstance(row.get("attributes"), dict) and "battery_level" in row["attributes"]:
             options.append(entity + "#battery_level")
         for key in options:
-            data = _reading(key, row, now)
+            group, hint, device = _classify(config, identity, key, "")
+            data = _reading(key, row, now, hint)
             if data:
-                group, hint, device = _classify(config, identity, key, data["label"])
+                if not device:
+                    device = data["label"].removesuffix(" battery")
                 if (hint and data["state"] == "live" and not key.startswith("calendar.")
                         and _converted(hint, data["value"], data["unit"]) is None):
                     # Keep a reading discoverable even if we cannot confidently
@@ -561,15 +587,24 @@ def _github(repo, token, now, check=False):
             info = commits[0].get("commit")
             subject = info.get("message") if isinstance(info, dict) else None
             if isinstance(subject, str):
-                subject = _text(subject.partition("\n")[0])
+                subject = _text(subject.partition("\n")[0], 120)
                 if subject:
-                    data["commit"] = subject
+                    data["commit"] = subject[:80]
+                    data["subject"] = subject
+                    author = info.get("committer")
+                    if isinstance(author, dict):
+                        data["commit_ts"] = board_sources._stamp(author.get("date"))
         actions = read(base + "/actions/runs", per_page=1)
         runs = actions.get("workflow_runs") if isinstance(actions, dict) else None
+        if runs == []:
+            data["build"] = "No runs"
         if isinstance(runs, list) and runs and isinstance(runs[0], dict):
             run = runs[0]
+            data["workflow"] = _text(run.get("name"))
+            data["updated_at"] = _text(run.get("updated_at"), 32)
             status = _text(run.get("conclusion") or run.get("status"), 24)
             if status:
+                data["workflow_status"] = status
                 data["build"] = {"success": "Passed", "failure": "Failed"}.get(
                     status, status.replace("_", " ").capitalize())
             # updated_at can change months later (retention, deletion). Only
@@ -613,6 +648,29 @@ def _cached_github(repo, token, now):
             result = {}, [], "unavailable", now
         _GITHUB_CACHE.update(key=key, ts=now, ttl=900 if result[0] else 180, result=result)
         return result
+
+
+def modular_github(repo, token, now):
+    """Project the shared reading into the modular dashboard's established format."""
+    data, _, state, _ = _cached_github(repo, token, now)
+    if state != "live":
+        return {}
+    result = {"repository": repo}
+    for key, src in (("prs", "prs"), ("issues", "issues"), ("commit", "subject"), ("ts", "commit_ts")):
+        if data.get(src) is not None:
+            result[key] = data[src]
+    return result
+
+
+def classic_github(repo, token, now):
+    """Same poll, including workflow metadata for the classic multi-repo widget."""
+    data, _, state, _ = _cached_github(repo, token, now)
+    if state != "live":
+        return None
+    return dict(repo=repo, pulls=data.get("prs", "—"), issues=data.get("issues", "—"),
+                workflow=data.get("workflow") or "workflow",
+                workflow_status=data.get("workflow_status", "unknown"),
+                updated_at=data.get("updated_at") or None)
 
 
 def _printer_report(report):
@@ -732,16 +790,30 @@ def _converted(key, raw, unit):
         return None
     target = meta["unit"]
     src = "".join(unit.lower().split())
-    if target == "kr/kWh":
-        return house_readings._value("price", dict(state=val, attributes={"unit_of_measurement": src}))
+    if key == "rate":
+        return house_readings._value("price", dict(state=val, attributes={"unit_of_measurement": unit}))
+    if target in ("kr", "kr/h") and src:
+        raw_unit = unit.strip()
+        if target == "kr/h":
+            if not src.endswith("/h"):
+                return None
+            raw_unit = raw_unit.rsplit("/", 1)[0]
+        if "/" in raw_unit:
+            return None
+        try:
+            return _number(val * house_readings._price_info(raw_unit)[1])
+        except ValueError:
+            return None
+    if target in ("kW", "W", "kWh"):
+        scale = house_readings.power_scale(unit, target)
+        return _number(val * scale) if scale is not None else None
     if src and src != target.lower():
         if target == "°C" and src in ("f", "°f"):
             val = (val - 32) / 1.8
         else:
             ratio = {
-                "kW": {"w": .001, "mw": 1000}, "W": {"kw": 1000},
-                "kWh": {"wh": .001, "mwh": 1000}, "°C": {"c": 1},
-                "km": {"m": .001, "mi": 1.609344}, "kr": {"nok": 1, "øre": .01},
+                "°C": {"c": 1},
+                "km": {"m": .001, "mi": 1.609344},
                 "min": {"h": 60, "hr": 60, "hours": 60, "hour": 60, "s": 1/60,
                         "minutes": 1, "minute": 1},
                 "h": {"min": 1/60, "s": 1/3600, "hours": 1}, "ms": {"s": 1000},
@@ -761,34 +833,51 @@ def _converted(key, raw, unit):
 class _Snapshot:
     def __init__(self, config, bindings, now, previous):
         self.config = config
+        # Keep mappings reserved even when the account is disabled or unlinked.
+        # A blank override explicitly opts out of a legacy House assignment.
         self.bindings = bindings
+        self.reserved = {**_inherited(config), **bindings}
         self.now = now
         self.fields = {}
         self.series = {}
         self.previous = previous or {}
+        self.checked = set()
         self.providers = {k: dict(state="disconnected", count=0, ts=0)
-                          for k in ("homeassistant", "bambu", "roborock", "github",
-                                    "weather", "system", "calendar")}
+                          for k in (*ADAPTERS, "roborock", "calendar")}
 
-    def put(self, key, value, provider, device, *, source="", ts=None, state=None, meta=None):
-        if self.bindings.get(key) and self.bindings[key] != source:
+    def put(self, key, value, provider, device, *, source="", ts=None, state=None, meta=None,
+            native_unit=""):
+        if self.reserved.get(key) and self.reserved[key] != source:
             return
         info = meta or _FIELDS[key]
+        if key == "rate" and native_unit:
+            info = dict(info, unit=house_readings.price_unit(native_unit))
+        if key in ("cost", "hourCost", "monthCost", "todayCost"):
+            if provider == "derived":
+                currency = self.fields["rate"]["unit"].split("/")[0]
+            else:
+                currency = house_readings.price_unit(native_unit.split("/")[0]).split("/")[0]
+            info = dict(info, unit=currency + ("/h" if key == "hourCost" else ""))
         if value is not None and info["type"] == "number":
             value = _number(value)
+        ts = self.now if ts is None else ts
+        if provider == "homeassistant" and value is not None and not (
+                -60 <= self.now - ts <= max_age(key, info["unit"])):
+            state = "stale"
         if value is None and state != "stale":
             state = "unavailable"
         state = state or "live"
         self.fields[key] = dict(info, id=source or key, provider=provider, device=device,
-                                state=state, value=value if state == "live" else None, ts=ts or self.now)
+                                state=state, value=value if state == "live" else None, ts=ts)
 
     def status(self, name, state, ts=None):
+        self.checked.add(name)
         past = self.previous.get("providers", {}).get(name, {})
         last = ts or (self.now if state == "live" else past.get("ts", 0))
         self.providers[name].update(state=state, ts=last)
 
     def derived(self, key, sources, operation):
-        if self.bindings.get(key) or not all(self.fields.get(k, {}).get("state") == "live" for k in sources):
+        if self.reserved.get(key) or not all(self.fields.get(k, {}).get("state") == "live" for k in sources):
             return
         values = [self.fields[k] for k in sources]
         try:
@@ -798,19 +887,25 @@ class _Snapshot:
         self.put(key, value, "derived", "Calculated", ts=min(v["ts"] for v in values))
 
     def finish(self):
-        for key, item in self.fields.items():
+        # A device card may summarize HA data only if there is no independent
+        # connection to that device. An explicit health check is authoritative.
+        checked = self.checked.copy()
+        for item in self.fields.values():
             names = {item["provider"]}
-            if item["group"] in ("p1", "p2") and item["provider"] == "homeassistant":
+            if item["group"] in ("p1", "p2") and item["provider"] == "homeassistant" and "bambu" not in checked:
                 names.add("bambu")
-            if item["group"] == "vacuum" and item["provider"] == "homeassistant":
+            if item["group"] == "vacuum" and item["provider"] == "homeassistant" and "roborock" not in checked:
                 names.add("roborock")
             for name in names.intersection(self.providers):
                 p = self.providers[name]
-                if p["state"] == "disconnected":
-                    self.status(name, "unavailable")
                 if item["state"] == "live":
                     p["count"] += 1
-                    if p["state"] != "live":
+                if name in checked:
+                    continue
+                if p["state"] == "disconnected":
+                    self.status(name, "stale" if item["state"] == "stale" else "unavailable")
+                if item["state"] == "live":
+                    if p["state"] != "live" or item["ts"] > p["ts"]:
                         self.status(name, "live", item["ts"])
         return dict(ts=self.now, fields=self.fields, providers=self.providers, series=self.series)
 
@@ -821,10 +916,9 @@ def _selected(snapshot, samples, client):
     extras = samples.get("extras", {})
     up = config.get("house", {}).get("paired") or config.get("integrations", {}).get("homeassistant", {}).get("token")
     if not config.get("hub_ha", True) or not (client or up):
-        snapshot.bindings = {}
         return
     inherited = _inherited(config)
-    keys = {**inherited, **snapshot.bindings}
+    keys = snapshot.reserved
     pending = {}
     saved = {v: k for k, v in _HOUSE.items()}
     stamp = home.get("ts", 0)
@@ -842,7 +936,9 @@ def _selected(snapshot, samples, client):
             if _FIELDS[key]["type"] != "number":
                 value = _converted(key, value, "")
             snapshot.put(key, value, "homeassistant", _device(_FIELDS[key]["group"], config),
-                         source=entity, ts=stamp, state="stale" if key == "grid" and home.get("grid_stale") else None)
+                         source=entity, ts=home.get("reported", {}).get(saved[key], stamp),
+                         native_unit=home.get("price_unit", "") if key == "rate" else "",
+                         state="stale" if key == "grid" and home.get("grid_stale") else None)
             confirmed = True
         else:
             pending[key] = entity
@@ -875,7 +971,7 @@ def _selected(snapshot, samples, client):
 
     for key, entity in pending.items():
         row = states.get(entity.split("#")[0], {})
-        data = _reading(entity, row, now)
+        data = _reading(entity, row, now, key)
         if key == "event" and entity.startswith("calendar."):
             if client and row:
                 events = board_sources._events(client, [entity], states, {}, now)
@@ -895,6 +991,7 @@ def _selected(snapshot, samples, client):
             value = _converted(key, value, unit)
         device = _device(meta["group"], config)
         snapshot.put(key, value, "homeassistant", device, source=entity, meta=meta,
+                     native_unit=data["unit"] if data else "",
                      state=data["state"] if data else None, ts=data["ts"] if data else None)
         if key == "rate" and row and value is not None:
             rates = board_sources._schedule(row, now)
@@ -916,8 +1013,11 @@ def _selected(snapshot, samples, client):
                 key = "co2"
             if key and key not in snapshot.fields:
                 value = _converted(key, row.get("value"), row.get("unit", ""))
-                snapshot.put(key, value, "homeassistant", "Home Assistant", source=entity, ts=extras["ts"])
+                snapshot.put(key, value, "homeassistant", "Home Assistant", source=entity,
+                             native_unit=row.get("unit", ""), ts=row.get("ts", extras["ts"]))
     if "prices" not in snapshot.series and "rate" not in snapshot.bindings:
+        if snapshot.reserved.get("rate") and extras.get("price_source") != snapshot.reserved["rate"]:
+            return
         snapshot.series["prices"] = [dict(ts=r["ts"], value=r["price"]) for r in extras.get("prices", [])
                                      if type(r.get("ts")) is int and _number(r.get("price")) is not None]
 
@@ -999,12 +1099,16 @@ def _local(snapshot, samples, enabled):
         robot = stock.get("roborock", {})
         ts = board_sources._stamp(robot.get("ts"))
         if ts and -60 <= now - ts <= 180:
+            snapshot.status("roborock", "live", ts)
             for name, key in dict(status="robotStatus", battery="robotBattery", current_area="robotArea", pct="robotProgress").items():
                 if name in robot and key not in snapshot.fields:
                     snapshot.put(key, _converted(key, robot[name], ""), "roborock", "Roborock", ts=ts)
+        else:
+            snapshot.status("roborock", "stale" if ts else "unavailable", ts)
 
 
 def _bambu(snapshot, stock, settings, direct):
+    stamp = snapshot.now
     if direct:
         try:
             values = test_bambu(settings.get("ip"), settings.get("serial"), settings.get("access_code"))
@@ -1024,8 +1128,9 @@ def _bambu(snapshot, stock, settings, direct):
             values = _printer_report(dict(gcode_state=report.get("status"), mc_percent=report.get("percentage"),
                                     mc_remaining_time=report.get("remaining_time"), layer_num=parts[0],
                                     total_layer_num=parts[1] if len(parts) == 2 else None))
+    snapshot.status("bambu", "live" if values else "unavailable", stamp if values else None)
     for key, value in values.items():
-        snapshot.put(key, value, "bambu", _device("p1", snapshot.config))
+        snapshot.put(key, value, "bambu", _device("p1", snapshot.config), ts=stamp)
 
 
 def _calculate(s):
@@ -1055,6 +1160,41 @@ def _calculate(s):
         s.derived(key + "Free", [key + "Use"], lambda x: 100 - x)
 
 
+def _collect_github(s, samples, client):
+    if not s.config.get("widgets", {}).get("github"):
+        return
+    gh = s.config.get("integrations", {}).get("github", {})
+    repos = gh.get("repositories") or []
+    if not repos:
+        return
+    readings, series, state, ts = _cached_github(repos[0], gh.get("token", ""), s.now)
+    s.status("github", state, ts if state == "live" else None)
+    for key, value in readings.items():
+        if key in _FIELDS and _FIELDS[key]["group"] == "git":
+            s.put(key, value, "github", repos[0], ts=ts)
+    if series:
+        s.series["commits"] = series
+
+
+def _collect_bambu(s, samples, client):
+    if s.config.get("hub_bambu") or s.config.get("widgets", {}).get("bambu"):
+        _bambu(s, samples.get("stock", {}), s.config.get("integrations", {}).get("bambu", {}),
+               s.config.get("hub_bambu"))
+
+
+# Every adapter receives the current snapshot, already sampled inputs and an
+# optional HA client. Use put() for normalized fields and status() for explicit
+# connection health. Keep provider responses, device settings and credentials
+# out of the result. Derived signals run only after every adapter has reported.
+ADAPTERS: dict[str, Callable[[_Snapshot, dict, object], None]] = {
+    "homeassistant": _selected,
+    "weather": lambda s, samples, client: _weather(s, samples.get("weather", {})),
+    "system": lambda s, samples, client: _local(s, samples, s.config.get("widgets", {})),
+    "bambu": _collect_bambu,
+    "github": _collect_github,
+}
+
+
 def fetch(config, bindings=None, samples=None, client=None, previous=None):
     """Collect one display-safe snapshot. samples={} reuses offline/test inputs.
 
@@ -1063,8 +1203,6 @@ def fetch(config, bindings=None, samples=None, client=None, previous=None):
     """
     now = int(time.time())
     s = _Snapshot(config, validate({} if bindings is None else bindings), now, previous)
-    settings = config.get("integrations", {})
-    enabled = config.get("widgets", {})
     if samples is None:
         samples = {}
         loc = config.get("location", {})
@@ -1073,20 +1211,13 @@ def fetch(config, bindings=None, samples=None, client=None, previous=None):
                 samples["weather"] = house_forecast.fetch(loc["lat"], loc["lon"])
             except (RuntimeError, ValueError):
                 pass
-    _selected(s, samples, client)
-    _weather(s, samples.get("weather", {}))
-    _local(s, samples, enabled)
-    if config.get("hub_bambu") or enabled.get("bambu"):
-        _bambu(s, samples.get("stock", {}), settings.get("bambu", {}), config.get("hub_bambu"))
-    if enabled.get("github"):
-        gh = settings.get("github", {})
-        repos = gh.get("repositories") or []
-        if repos:
-            readings, series, state, ts = _cached_github(repos[0], gh.get("token", ""), now)
-            s.status("github", state, ts if state == "live" else None)
-            for key, value in readings.items():
-                s.put(key, value, "github", repos[0], ts=ts)
-            if series:
-                s.series["commits"] = series
+    for name, sample in ADAPTERS.items():
+        try:
+            sample(s, samples, client)
+        except Exception as exc:
+            # A malformed response cannot stop the rest of the screen. Provider
+            # exception text may include private URLs, headers and account IDs.
+            logging.warning("Integration %s unavailable (%s)", name, type(exc).__name__)
+            s.status(name, "reconnect" if isinstance(exc, _Reconnect) else "unavailable")
     _calculate(s)
     return s.finish()

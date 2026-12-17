@@ -3,8 +3,8 @@
 
 from dashboard import dashboard_registry
 
-DEFAULT_LOCATION_LAT = 44.8240855
-DEFAULT_LOCATION_LON = 20.4934273
+DEFAULT_LOCATION_LAT = 0.0
+DEFAULT_LOCATION_LON = 0.0
 
 DEFAULT_WIDGETS = dict(dashboard_registry.DEFAULT_WIDGETS)
 DEFAULT_WIDGET_SLOTS = dashboard_registry.DEFAULT_PROFILE_SLOTS
@@ -13,13 +13,13 @@ DEFAULT_REGIONS = dashboard_registry.DEFAULT_REGIONS
 DEFAULT_REFRESH = dashboard_registry.DEFAULT_REFRESH
 
 DEFAULT_PRINTER_CONF = {
-    'IP': '192.168....',
+    'IP': '',
     'SERIAL': '',
     'ACCESS_CODE': ''
 }
 
 DEFAULT_ROBOROCK_CONF = {
-    'EMAIL': 'email...'
+    'EMAIL': ''
 }
 
 DEFAULT_LASTFM_CONF = {

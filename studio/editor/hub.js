@@ -122,10 +122,10 @@ function hubOpen(){
  const card=(key,title,icon,desc,configured,total,route=key)=>{
   const provider=hub.readings.providers[key],status=provider?.state;
   let state='off',note='Connect';
-  if(total){state='live';note=total+' live'}
+  if(configured&&['reconnect','stale','unavailable'].includes(status)){state='warn';note=hState(provider)}
+  else if(total){state='live';note=total+' live'}
   else if(configured){
-   if(['reconnect','stale','unavailable'].includes(status)){state='warn';note=hState(provider)}
-   else if(key==='roborock'){state='warn';note='Unavailable'}
+   if(key==='roborock'){state='warn';note='Unavailable'}
    else{state='pending';note='Check setup'}
   }
   return '<button data-hb="'+route+'" class="hbCard" data-state="'+state+'"><i>'+ico(icon)+'</i><span><strong>'+safe(title)+'</strong><small>'+safe(desc)+'</small></span><em>'+safe(note)+'</em></button>'
@@ -136,11 +136,11 @@ function hubOpen(){
  '<div class="hbSummary"><div><b>'+live.length+' live readings</b><small>'+safe(ago(hub.readings.ts))+' · '+(hub.enabled?'Visual profiles active':'Current display preserved')+'</small>'+standby+'</div>'+hubButton('library','Data library '+ico('right'),'bordered')+'</div>'+
  '<div class="hbCards">'+card('homeassistant','Home Assistant','house',hub.ha.active?'Find devices and review mappings':'Pair once for all your home devices',hub.ha.active,n('homeassistant'),'ha')+
  card('github','GitHub','code',hub.github.repo||'Repository, issues and builds',hub.github.enabled,n('github'))+
- card('bambu','Bambu Lab','printer',hub.direct?'Local printer connection':'Up to two printers via Home Assistant',hub.direct,n('bambu','p1','p2'))+
+ card('bambu','Bambu Lab','printer',hub.direct?'Local printer connection':'Up to two printers via Home Assistant',hub.direct,hub.direct?n('bambu'):n('bambu','p1','p2'))+
   card('roborock','Roborock','vacuum','Cleaning, battery and maintenance',Object.entries(hub.bindings).some(([key,id])=>id&&hub.catalog[key]?.group==='vacuum'),n('roborock','vacuum'))+
  card('ev','Electric car','car','Battery, range and charging',false,count('ev'))+
  card('weather','Weather','sun','Local forecast and daylight',Boolean(hub.location.lat||hub.location.lon),n('weather'))+
- '</div><div class="hbLinks">'+hubButton('recommend','Suggested dashboards','bordered')+hubButton('import','Import profiles','bordered')+hubButton('download','Save profiles','bordered')+'<input type="file" id="hbFile" accept=".json,.html" hidden></div>'+
+ '</div><div class="hbLinks">'+hubButton('recommend','Suggested dashboards','bordered')+hubButton('import','Import profiles','bordered')+hubButton('share','Share template','bordered')+hubButton('download','Private backup','bordered')+'<input type="file" id="hbFile" accept=".json,.html" hidden></div>'+
  '<div class="hbBottom"><a href="/?device" target="_blank" rel="noopener">Device &amp; classic settings ↗</a>'+(hub.enabled?hubButton('classic','Use classic display'):'')+hubButton('close',first?'Continue to dashboards':'Back to editor','primary')+'</div>',null)
 }
 function hubHA(){
@@ -368,11 +368,15 @@ async function mutate(route,body){
  paint();refreshRail();
  for(const ms of [1300,4000,8500])setTimeout(()=>{if(!hub.readings.ts)liveCheck()},ms)
 }
-function hbDownload(){
+function hbDownload(share=false){
  syncSet();
- const blob=new Blob([JSON.stringify({version:1,project:deviceProject()})],{type:'application/json'});
+ const project=deviceProject();
+ if(!share&&!confirm('Private backup of all profiles, including '+(project.photos||[]).length+' pictures, their names, custom labels and schedules. Keep this file private. Connection credentials are excluded. Continue?'))return;
+ if(share&&!confirm('Share this profile’s layouts, built-in artwork and styles? Personal photos, labels, device links, schedules and custom readings will be omitted. Review the template before posting.'))return;
+ const payload=share?{version:1,kind:'template',project:shareProject(project)}:{version:1,project};
+ const blob=new Blob([JSON.stringify(payload)],{type:'application/json'});
  const url=URL.createObjectURL(blob),a=document.createElement('a');
- a.href=url;a.download='Paperboard-profiles.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)
+ a.href=url;a.download=share?'Paperboard-template.json':'Paperboard-profiles.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)
 }
 async function hbImport(file){
  try{
@@ -383,9 +387,15 @@ async function hbImport(file){
    if(!match)throw Error('Save an editable project from Paperboard first.');
    src=JSON.stringify({project:JSON.parse(match[1]).state})
   }
-  const {project}=JSON.parse(src);
+  const {project,kind}=JSON.parse(src);
   if(!project?.sets?.length)throw Error('Choose a saved Paperboard profile export.');
-  const clean=await hubRequest('/import',hAuth({project}));
+  let clean=await hubRequest('/import',hAuth({project}));
+  if(kind==='template'){
+   syncSet();
+   const merged=addSharedProfile(deviceProject(),shareProject(clean.project));
+   clean=await hubRequest('/import',hAuth({project:merged}));
+   if(!confirm('Add the template as a new profile in this draft? Existing profiles, pictures and global settings will be kept.'))return;
+  }else
   if(!confirm('Replace this browser draft with '+clean.project.sets.length+' imported profiles? Your display stays the same until you apply.'))return;
   sessionStorage.setItem(piDraft,JSON.stringify({version:hub.version,project:clean.project,imported:true}));
   window.history.replaceState(null,'','/editor');
@@ -448,6 +458,7 @@ async function hbAction(id,b){
   }finally{if(other)other.disabled=false}
  }
  case 'classic':if(confirm('Return the panel to the classic layout? Your visual profiles will stay saved.'))return mutate('classic',{});return;
+ case 'share':return hbDownload(true);
  case 'download':return hbDownload();
  case 'import':$('hbFile').onchange=e=>hbImport(e.target.files[0]);return $('hbFile').click()
  }

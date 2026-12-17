@@ -5,6 +5,12 @@ import time
 import urllib.parse
 from urllib.parse import urlparse, parse_qs
 import requests
+from getpass import getpass
+
+if __package__:
+    from .private_store import private_file
+else:
+    from private_store import private_file
 import logging
 import datetime
 from pathlib import Path
@@ -15,21 +21,18 @@ LOG_FILE = SCRIPT_DIR / "limits.log"
 TOKEN_FILE = SCRIPT_DIR / "antigravity_creds.json"
 LIMITS_FILE = SCRIPT_DIR / "limits.json"
 
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(levelname)s - %(message)s',
-    handlers=[
-        logging.FileHandler(LOG_FILE),
-        logging.StreamHandler(sys.stdout)
-    ]
-)
+if __name__ == "__main__":
+    logging.basicConfig(
+        level=logging.INFO,
+        format='%(asctime)s - %(levelname)s - %(message)s',
+        handlers=[
+            logging.FileHandler(LOG_FILE),
+            logging.StreamHandler(sys.stdout)
+        ]
+    )
 
-# OAuth configuration
-# These are PUBLIC credentials sourced from Google's own cliproxyapi/sdk/auth/antigravity.go.
-# This is a well-known pattern for native/CLI OAuth applications: https://github.com/code-yeongyu/oh-my-openagent/issues/314
+# Optional OAuth credentials live only in the device environment.
 OAUTH_CONFIG = {
-    'clientId': '1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com',
-    'clientSecret': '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',
     'authUrl': 'https://accounts.google.com/o/oauth2/v2/auth',
     'tokenUrl': 'https://oauth2.googleapis.com/token',
     'scopes': [
@@ -49,10 +52,18 @@ CLOUDCODE_CONFIG = {
 }
 
 
+def client_credentials():
+    client_id = os.environ.get("PAPERBOARD_ANTIGRAVITY_CLIENT_ID", "").strip()
+    secret = os.environ.get("PAPERBOARD_ANTIGRAVITY_CLIENT_SECRET", "").strip()
+    if not client_id or not secret:
+        return None
+    return {"client_id": client_id, "client_secret": secret}
+
+
 def generate_state():
-    import random
-    import string
-    return ''.join(random.choices(string.ascii_lowercase + string.digits, k=16))
+    import secrets
+    return secrets.token_urlsafe(32)
+
 
 def save_tokens(token_data):
     tokens = {
@@ -65,7 +76,8 @@ def save_tokens(token_data):
         if old_tokens and 'refresh_token' in old_tokens:
             tokens['refresh_token'] = old_tokens['refresh_token']
             
-    TOKEN_FILE.write_text(json.dumps(tokens, indent=2))
+    with private_file(TOKEN_FILE) as stream:
+        json.dump(tokens, stream, indent=2)
 
 def load_tokens():
     if not TOKEN_FILE.exists():
@@ -76,17 +88,19 @@ def load_tokens():
         return None
 
 def refresh_access_token(refresh_token):
+    client = client_credentials()
+    if not client or not refresh_token:
+        return None
     logging.info("Refreshing access token...")
     data = {
         'refresh_token': refresh_token,
-        'client_id': OAUTH_CONFIG['clientId'],
-        'client_secret': OAUTH_CONFIG['clientSecret'],
+        **client,
         'grant_type': 'refresh_token'
     }
     
     resp = requests.post(OAUTH_CONFIG['tokenUrl'], data=data, timeout=60)
     if not resp.ok:
-        logging.error(f"Token refresh failed: {resp.status_code} {resp.text}")
+        logging.error(f"Token refresh failed: {resp.status_code}")
         return None
         
     token_data = resp.json()
@@ -94,16 +108,22 @@ def refresh_access_token(refresh_token):
     return token_data.get('access_token')
 
 def get_valid_access_token():
+    if not client_credentials():
+        return None
     tokens = load_tokens()
     if not tokens:
         return None
         
     if time.time() >= tokens.get('expires_at', 0) - 60:
-        return refresh_access_token(tokens['refresh_token'])
+        return refresh_access_token(tokens.get('refresh_token'))
             
     return tokens['access_token']
 
 def interactive_auth() -> bool:
+    client = client_credentials()
+    if not client:
+        print("Antigravity requires your own OAuth client. See docs/legacy-privacy.md.")
+        return False
     if load_tokens():
         return True
 
@@ -111,7 +131,7 @@ def interactive_auth() -> bool:
     state = generate_state()
     
     params = {
-        'client_id': OAUTH_CONFIG['clientId'],
+        'client_id': client['client_id'],
         'redirect_uri': redirect_uri,
         'response_type': 'code',
         'scope': ' '.join(OAUTH_CONFIG['scopes']),
@@ -131,7 +151,7 @@ def interactive_auth() -> bool:
     print("3. You will be redirected to a dead localhost URL.")
     print("4. Copy the ENTIRE localhost redirect URL and paste it below.\n")
     
-    pasted_url = input('Paste the full localhost redirect URL here (or press Enter to disable): ').strip()
+    pasted_url = getpass('Paste the full localhost redirect URL here (or press Enter to disable): ').strip()
     if not pasted_url:
         print("Authorization cancelled. Antigravity widget is disabled.\n")
         return False
@@ -141,28 +161,27 @@ def interactive_auth() -> bool:
         query_params = parse_qs(parsed_url.query)
         
         if 'error' in query_params:
-            logging.error(f"Error: {query_params['error'][0]}")
+            logging.error("Antigravity authorization was declined")
             return False
             
         code = query_params.get('code', [None])[0]
         returned_state = query_params.get('state', [None])[0]
         
-        if not code or returned_state != state:
+        if parsed_url._replace(query="", fragment="").geturl() != redirect_uri or not code or returned_state != state:
             logging.error("Invalid URL: Missing code or state mismatch")
             return False
             
         logging.info("Exchanging code for tokens...")
         data = {
             'code': code,
-            'client_id': OAUTH_CONFIG['clientId'],
-            'client_secret': OAUTH_CONFIG['clientSecret'],
+            **client,
             'redirect_uri': redirect_uri,
             'grant_type': 'authorization_code'
         }
         
         resp = requests.post(OAUTH_CONFIG['tokenUrl'], data=data, timeout=60)
         if not resp.ok:
-            logging.error(f"Token exchange failed: {resp.status_code} {resp.text}")
+            logging.error(f"Token exchange failed: {resp.status_code}")
             return False
             
         token_data = resp.json()
@@ -170,7 +189,7 @@ def interactive_auth() -> bool:
         print("Antigravity Authorization Successful!\n")
         return True
     except Exception as e:
-        print(f"Failed to auth Antigravity: {e}")
+        print(f"Failed to auth Antigravity: {type(e).__name__}")
         return False
 
 def make_api_request(endpoint, body=None):
@@ -185,9 +204,9 @@ def make_api_request(endpoint, body=None):
         'User-Agent': CLOUDCODE_CONFIG['userAgent']
     }
     
-    resp = requests.post(url, headers=headers, json=body or {})
+    resp = requests.post(url, headers=headers, json=body or {}, timeout=15)
     if not resp.ok:
-        logging.error(f"API request failed: {resp.status_code} {resp.text}")
+        logging.error(f"API request failed: {resp.status_code}")
         return None
         
     return resp.json()
@@ -262,11 +281,11 @@ def fetch_and_save_quota():
         logging.info("Quota data fetched successfully")
         
     except Exception as e:
-        logging.error(f"Error fetching quota data: {str(e)}")
+        logging.error(f"Error fetching quota data: {type(e).__name__}")
         LIMITS_FILE.write_text(json.dumps({"error": "fetch_failed"}, indent=2))
 
 def main():
-    if not load_tokens():
+    if not client_credentials() or not load_tokens():
         logging.error("No credentials. Run interactive auth setup first.")
         sys.exit(1)
         

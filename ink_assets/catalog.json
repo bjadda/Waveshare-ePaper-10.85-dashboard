@@ -89,8 +89,8 @@
       "branch"
     ],
     "bridge": [
-      "House bridge",
-      "House bridge",
+      "Smart hub",
+      "Hub",
       "link"
     ],
     "build": [
@@ -199,8 +199,8 @@
       "printer"
     ],
     "dns": [
-      "Pi-hole",
-      "Pi-hole",
+      "DNS",
+      "DNS",
       "link"
     ],
     "door": [
@@ -515,7 +515,7 @@
     ],
     "rate": [
       "Price / kWh",
-      "kr / kWh",
+      "Rate / kWh",
       "cost"
     ],
     "rateRoom": [

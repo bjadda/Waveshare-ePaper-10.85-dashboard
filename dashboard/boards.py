@@ -336,7 +336,7 @@ class Tile:
     def energy(self):
         label, reading = _grid(self.home)
         today = _value(self.home.get('today_kwh'), ' kWh', 1)
-        price = _value(self.home.get('price'), ' kr/kWh', 2)
+        price = _value(self.home.get('price'), ' '+self.home.get('price_unit','kr/kWh'), 2)
         if self.h < 230:
             return self.metric(label, reading, 'Today  '+today)
         self.titlebar(label.upper(), self.time if self.w > 315 else '')
@@ -350,15 +350,16 @@ class Tile:
         history = self.extra.get('price_history') or all(r['ts'] <= self.now for r in rates)
         title = 'Price history' if history else 'Hourly price'
         if not rates:
-            return self.metric('Electricity price', _value(self.home.get('price'),' kr/kWh',2),
+            return self.metric('Electricity price', _value(self.home.get('price'),' '+self.home.get('price_unit','kr/kWh'),2),
                                'Hourly prices unavailable')
+        unit = self.extra.get('price_unit') or self.home.get('price_unit') or 'kr/kWh'
         count = max(2, min(12, self.width//66))
         rates = rates[-count:] if history else rates[:count]
         cheapest = min(rates, key=lambda r:r['price'])
         if self.h < 240 or self.w < 320:
-            return self.metric(title, _value(cheapest['price'], ' kr/kWh', 2),
+            return self.metric(title, _value(cheapest['price'], ' '+unit, 2),
                                'Lowest at '+_time(cheapest['ts']))
-        self.titlebar(title, 'kr/kWh')
+        self.titlebar(title, unit)
         values = [item['price'] for item in rates]
         low, high = min(0, min(values)), max(0, max(values))
         scale = self.h*.34/max(.01, high-low)
@@ -388,7 +389,7 @@ class Tile:
             label = 'Lowest price'
             hours, value = _time(cheapest['ts']), cheapest['price']
         self.text(0,.91,label,min(29,self.h*.073),width=.52)
-        self.text(1,.91,hours+'   /   '+_value(value,' kr/kWh',2),min(30,self.h*.074),'SemiBold','r',.46)
+        self.text(1,.91,hours+'   /   '+_value(value,' '+unit,2),min(30,self.h*.074),'SemiBold','r',.46)
 
     def summary(self, title, value, pct, detail):
         if self.h < 175:

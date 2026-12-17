@@ -1,141 +1,75 @@
-<h1 align="center">Waveshare e-Paper 10.85 Dashboard</h1>
+# Paperboard
 
-<p align="center">
-  A Raspberry Pi Zero W or Zero 2 W dashboard for the Waveshare 10.85-inch e-paper panel. It renders glanceable home, device, and usage data with local configuration and careful partial refreshes.
-</p>
+Design a dashboard in your browser. Let a Raspberry Pi rotate it on a 10.85-inch black-and-white e-paper screen.
 
-<p align="center">
-  <a href="https://github.com/bjadda/Waveshare-ePaper-10.85-dashboard"><img alt="GitHub repository" src="https://img.shields.io/badge/GitHub-Repository-24292f?logo=github"></a>
-  <a href="https://github.com/bjadda/Waveshare-ePaper-10.85-dashboard/issues"><img alt="GitHub issues" src="https://img.shields.io/github/issues/bjadda/Waveshare-ePaper-10.85-dashboard?logo=github"></a>
-  <a href="https://github.com/bjadda/Waveshare-ePaper-10.85-dashboard/pulls"><img alt="GitHub pull requests" src="https://img.shields.io/github/issues-pr/bjadda/Waveshare-ePaper-10.85-dashboard?logo=github"></a>
-  <a href="https://github.com/bjadda/Waveshare-ePaper-10.85-dashboard/commits/main"><img alt="Latest commit" src="https://img.shields.io/github/last-commit/bjadda/Waveshare-ePaper-10.85-dashboard?logo=github"></a>
-</p>
+![Daylight shows a clock and a sun path over a mountain landscape, alongside weather and room readings.](docs/paperboard/daylight.png)
 
-<p align="center">
-  <a href="https://github.com/bjadda/Waveshare-ePaper-10.85-dashboard"><strong>Repository</strong></a> |
-  <a href="https://github.com/bjadda/Waveshare-ePaper-10.85-dashboard/issues/new"><strong>Report an issue</strong></a> |
-  <a href="https://github.com/bjadda/Waveshare-ePaper-10.85-dashboard/fork"><strong>Fork</strong></a> |
-  <a href="CONTRIBUTING.md"><strong>Contribute</strong></a>
-</p>
+**[Windows x64 installer](https://github.com/bjadda/Waveshare-ePaper-10.85-dashboard/releases/latest/download/Paperboard-Windows-x64.zip)** · **[Portable installer](https://github.com/bjadda/Waveshare-ePaper-10.85-dashboard/releases/latest/download/Paperboard.zip)** · [Setup and recovery](onboard/README.md) · [Device security](SECURITY.md)
 
-| Primary dashboard | Fallback dashboard |
+## What you need
+
+- Raspberry Pi Zero W or Zero 2 W with a header and the monochrome Waveshare 10.85-inch HAT+ (1360 × 480). Keep SPI0 dedicated to the display.
+- Raspberry Pi OS Lite, SSH and a private local network. The original Zero W requires a 32-bit OS and 2.4 GHz Wi-Fi.
+- A computer with OpenSSH. The portable installer also needs Python 3.10 or newer.
+
+## Your first dashboard
+
+1. With power disconnected, fit the HAT. Start the Pi, extract an installer and run **Start Dashboard.cmd** on Windows or `python3 -I start.py` with the portable download.
+2. Select your Pi and choose **Install & connect**. Keep the setup window open. For phone access, use the address shown during setup and verify the certificate fingerprint. Set a device password.
+3. In **Connections**, add a data source and check your readings. Choose **Add dashboard** to copy an example, then drag and resize its tiles. Choose **Readings** to link a tile to a sensor.
+4. Under **Order & timing**, select the dashboards to rotate, choose the interval and press **Apply to Pi**.
+
+### How the editor is organized
+
+| Choose | To change |
 | --- | --- |
-| <img width="1200" alt="Primary e-paper dashboard layout" src="https://github.com/user-attachments/assets/20be2eae-4a06-48e2-9ad4-efcba00dcb7f" /> | <img width="1200" alt="Fallback e-paper dashboard layout" src="https://github.com/user-attachments/assets/158d65ee-9a12-4f09-a9d3-ea66ca3055bc" /> |
+| Profile | A saved collection of dashboards, their order and timing |
+| Dashboard | The layout of one screen in that collection |
+| Tile | A reading, picture or illustration on the screen |
+| Style | The appearance of a tile, dashboard or group of dashboards. Group changes apply once |
+| Global settings | Shared display preferences and the overnight sleep schedule |
 
-## What It Does
+## Two more ways to use the same screen
 
-- Runs on a Raspberry Pi Zero W or Zero 2 W with the Waveshare 10.85-inch e-paper panel.
-- Uses a patched local driver for safer rectangular partial refreshes.
-- Lets you choose profiles, widgets, named regions, and slot rotation through a local web configurator.
-- Shows home, device, weather, usage, network, calendar, Home Assistant, GitHub, and productivity widgets.
-- Keeps secrets local in ignored runtime files.
-- Falls back to logs when a widget, API, or hardware refresh misbehaves.
+![Grove places four temperature readings around a tree with indoor air, energy and time along its sides.](docs/paperboard/grove.png)
 
-## Install with Paperboard
+**Grove** puts room conditions around one illustration. Map the room readings before applying the example.
 
-Use the [Windows x64 installer ZIP](https://github.com/bjadda/Waveshare-ePaper-10.85-dashboard/releases/latest/download/Paperboard-Windows-x64.zip) or the [portable ZIP](https://github.com/bjadda/Waveshare-ePaper-10.85-dashboard/releases/latest/download/Paperboard.zip). The Windows bundle includes its own Python runtime. Both versions use the computer’s OpenSSH client.
+![Arcade turns the progress of two printers into pixel-art courses.](docs/paperboard/arcade.png)
 
-1. Prepare Raspberry Pi OS Lite with Wi-Fi and SSH enabled. Choose **32-bit** and a 2.4 GHz network for an original Pi Zero W.
-2. Extract the ZIP on your computer and open **Start Dashboard.cmd** or run `python3 -I start.py`. Use the local web page to select a Pi and choose **Install & connect**. The installer checks the upload, installs dependencies and verifies the display before finishing.
-3. Open **Connections** in the visual editor. Sign in to Home Assistant, check the suggested sensors and save the readings you want. Choose **Suggested dashboards** to start a profile, then **Apply to Pi**.
-4. On the same network scan the first-boot QR or open https://epaper.local using your chosen hostname. Verify the certificate fingerprint against the setup window. Pair using the screen code or set a password under **Connections → Device & classic settings → Device**.
+**Arcade** follows two print jobs. For two printers, connect both through Home Assistant. All images above use fictional sample readings rendered by the Pi software.
 
-See the [installation and recovery guide](onboard/README.md) for sign-in, permissions and rollback. Keep the Pi on your private network.
+## What connects
 
-## Build a layout
+| Source | Setup | Current scope in the visual editor |
+| --- | --- | --- |
+| Home Assistant | Sign in or supply a dedicated token | Select supported sensors, including vehicle, vacuum and printer readings |
+| Bambu Lab | Local credentials or Home Assistant | One direct LAN printer or two mapped through Home Assistant |
+| GitHub | Repository URL for public data, read-only token for private data | One selected repository. Device sign-in needs a configured GitHub App |
+| Weather and Pi | Set a location or use local system readings | Check the location and units before applying |
+| Pictures | Pictures → Import → Mine | Static monochrome pictures. Profile exports can contain photos and their names |
 
-**Connections** shares readings across profiles. **Add dashboard** copies any of 19 examples into your active profile. Drag and resize tiles, choose **Readings** to assign up to eight values per tile and customize styling. **Global settings** controls shared sizing and the night schedule.
+In **Connections**, choose **Share template** for an anonymized copy of your active profile. **Private backup** includes pictures and labels. Review any file before sharing it. [Read about local credentials and safe upgrades.](SECURITY.md)
 
-**Order & timing** determines which dashboards rotate. A single selected dashboard stays fixed. **Apply to Pi** saves all profiles and activates the selected one. The device preview and physical panel use the same 1360 × 480 one-bit renderer. [Classic layouts](onboard/README.md#editable-profiles) remain available after upgrading.
+For a problem with your setup, [report a bug](https://github.com/bjadda/Waveshare-ePaper-10.85-dashboard/issues). For a security issue, [report privately](https://github.com/bjadda/Waveshare-ePaper-10.85-dashboard/security/advisories/new).
 
-On an original Zero W Rev 1.1 with the standard HAT+ wiring, Paperboard starts both halves of the screen together on full and partial updates. Keep SPI0 dedicated to this display. A five-minute rotation normally gives four partial minute updates followed by one full refresh. See [panel care and trigger compatibility](onboard/README.md#standby-and-panel-care).
+## Panel care
 
-## Classic command-line installation
+A five-minute rotation normally runs four partial minute updates and a full refresh at each dashboard switch. The partial waveform covers both halves of the panel. On an original Zero W Rev 1.1 with standard HAT+ wiring, the display service starts the two halves together. Use **Global settings → Day & night** to clear the panel to white at bedtime. [See the full schedule, hardware requirements and recovery steps.](onboard/README.md#standby-and-panel-care)
 
-The standalone installer below runs the original dashboard and manual editor. Use the Paperboard ZIP for the always-on configurator and the House layout.
+## For maintainers
 
-For the original single-core Zero W, use Raspberry Pi OS Lite **32-bit**. Connect the Waveshare 10.85-inch e-Paper HAT+ to the 40-pin header with the power off. Boot the Pi and run the following as your regular user with sudo access.
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/bjadda/Waveshare-ePaper-10.85-dashboard/main/install.sh -o install-dashboard.sh
-bash install-dashboard.sh
-```
-
-Use `bash install-dashboard.sh --defaults` for a fresh install without prompts. The installer enables SPI, installs the core libraries from Raspberry Pi OS, creates a virtual environment and enables the `epaper-dashboard` service. Reboot if the SPI devices are not yet active.
-
-Re-running the installer updates a clean `main` checkout at `~/dashboard` and keeps your configuration. Run it again after enabling Bambu or Roborock or adding a Gmail `token.json` to install their optional libraries.
-
-On the original Zero W, each partial refresh resets the controller first. The Zero 2 W reuses partial mode. A stuck BUSY signal triggers a full refresh on the next cycle.
-
-## Case And Assembly
-
-- 3D printed case: [MakerWorld model](https://makerworld.com/en/models/2322517-epaper-dashboard-waveshare-10-85).
-- Assembly video: [YouTube guide](https://youtu.be/H964RpaJvu0).
-
-## Configure a classic installation
-
-Open an SSH tunnel from your computer, replacing the user and hostname with yours.
-
-```bash
-ssh -L 8080:127.0.0.1:8080 user@epaper.local "cd ~/dashboard && python3 config_server.py"
-```
-
-Keep the SSH session open and browse to `http://127.0.0.1:8080` on your computer. The configurator can display API credentials, so keep it bound to localhost. The configurator writes `dashboard_config.json`, including dashboard profiles and per-region widget choices.
-
-After saving, restart the service from a Pi shell.
-
-```bash
-sudo systemctl restart epaper-dashboard
-```
-
-Manual config starts from `config/dashboard_config.example.json`. Profiles define complete dashboard views, and each named region only offers widgets that fit its shape. Detailed widget setup lives in [docs/WIDGETS.md](docs/WIDGETS.md), and visual asset guidance lives in [docs/ASSETS.md](docs/ASSETS.md).
-
-## Run And Debug
-
-Useful service commands:
-
-```bash
-sudo systemctl status epaper-dashboard
-sudo systemctl restart epaper-dashboard
-journalctl -u epaper-dashboard -f
-```
-
-When in doubt, fall back to logs:
-
-- `journalctl -u epaper-dashboard -f` for systemd output.
-- `~/dashboard/dashboard.log` for the main render loop.
-- `~/dashboard/claude_monitor.log`, `~/dashboard/openai_monitor.log`, and `~/dashboard/limits.log` for usage widgets.
-- For interactive sign-in, stop the service first with `sudo systemctl stop epaper-dashboard`, run `~/dashboard/.venv/bin/python ~/dashboard/main.py`, then exit with Ctrl+C and restart the service.
-- Use the configurator **Debug bundle** button for a redacted zip of config shape, file status, and recent logs.
-
-## Dashboard Ideas
-
-![Four e-paper dashboard concept layouts for personal, work, home operations, and focus dashboards](docs/visualization-ideas.svg)
-
-Examples of what the same slot system can support:
-
-- Personal dayboard: weather, calendar, training, chores, commute, reminders.
-- Work or IT architecture: SLOs, incidents, deploy windows, cloud spend, focus blocks.
-- Home operations: network, solar or power use, sensors, NAS, printer, vacuum, backups.
-- Focus and learning: timer, reading queue, habits, recovery, daily notes.
-
-The editable visual source is [docs/visualization-ideas.svg](docs/visualization-ideas.svg).
-
-## Project Map
-
-| Path | Purpose |
+| Directory | Responsibility |
 | --- | --- |
-| `main.py` | Runtime loop, data fetching, and e-paper rendering. |
-| `config_server.py` | Local accessible web configurator. |
-| `dashboard/` | Widget rendering, config helpers, and usage-provider scripts. |
-| `config/` | Safe sample runtime config. |
-| `docs/` | Widget setup, asset gallery, and references that do not need to crowd the README. |
-| `lib/waveshare_epd/` | Bundled Waveshare driver with the local 10.85 partial-refresh patch. |
-| `systemd/` | Service template installed by `install.sh`. |
-| `tools/` | Small maintainer scripts, including the generated icon/font gallery. |
+| `onboard/`, `device/` | Installer, service management and rollback |
+| `studio/editor/`, `studio_server.py` | Visual editor and local web API |
+| `dashboard/hub*.py` | Connections, sign-in, field mapping and readings |
+| `dashboard/ink_render.py`, `ink_assets/` | Native panel rendering, art, type and layouts |
+| `paperboard.py`, `main.py`, `lib/waveshare_epd/` | Scheduling, runtime and display driver |
+| `tests/` | Automated checks |
 
-## Participate
+The classic command-line installer and legacy widgets have a separate configuration path. [Classic setup](docs/classic.md) · [Classic privacy and OAuth changes](docs/legacy-privacy.md) · [Widgets](docs/WIDGETS.md) · [Assets](docs/ASSETS.md) · [Contributing](CONTRIBUTING.md) · [Credits and original project](CREDITS.md)
 
-Issues, experiments, hardware test notes, widget ideas, and small cleanup PRs are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md), and read [SECURITY.md](SECURITY.md) before posting logs, configs, or credentials.
+## Origins and permissions
 
-Project credit is tracked in [CREDITS.md](CREDITS.md). The original repository is [`czuryk/Waveshare-ePaper-10.85-dashboard`](https://github.com/czuryk/Waveshare-ePaper-10.85-dashboard).
+Paperboard builds on [czuryk’s Waveshare dashboard](https://github.com/czuryk/Waveshare-ePaper-10.85-dashboard). The repository has no project-wide license. [Component notices](ink_assets/LICENSES.txt) apply to their respective assets. Check permissions with the authors before redistributing code or artwork. [GitHub licensing guidance](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository)

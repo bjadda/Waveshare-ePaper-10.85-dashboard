@@ -75,7 +75,7 @@ def run():
     os.umask(0o077)
     os.environ['PAPERBOARD_SERVICE']='1'
     import main as app
-    from dashboard import dashboard_config, dashboard_defaults, hub, hub_auth, hub_git, hub_trial, panel_sleep
+    from dashboard import dashboard_config, dashboard_defaults, hub, hub_auth, hub_git, hub_sources, hub_trial, panel_sleep
     config=dashboard_config.load_config(ROOT,dashboard_defaults.dashboard_config_defaults())
     sensors=config['house']['sensors']
     home=home_client(config)
@@ -112,7 +112,8 @@ def run():
         except RuntimeError:
             settings={**app._runtime_config,'widgets':{**app._runtime_config['widgets'],'github':False}}
         return board_sources.fetch(extra_client,settings,
-                                   app.snapshot_data_store() or {},samples['extras'])
+                                   app.snapshot_data_store() or {},samples['extras'],
+                                   shared_github=hub_sources.modular_github)
     def poll_hub():
         # Single sampler for every editor session and every dashboard. Only the
         # display process talks to providers during normal operation.
