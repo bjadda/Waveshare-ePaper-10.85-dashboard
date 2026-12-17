@@ -155,6 +155,7 @@ def _abort(sock):
 def _request(url, deadline):
     u = urlsplit(url)
     ctx = ssl.create_default_context()
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     # Connect directly to the validated numeric address and retain the
     # original DNS name for Host, SNI and certificate verification.
     with _connect(u.hostname, deadline) as raw:

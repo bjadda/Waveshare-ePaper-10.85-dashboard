@@ -15,6 +15,15 @@ UMask=0077
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 NoNewPrivileges=yes
+LimitCORE=0
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+InaccessiblePaths=-@HOME@/.ssh -@HOME@/.gnupg -@HOME@/.aws -@HOME@/.config/gh
 Restart=on-failure
 RestartSec=10
 

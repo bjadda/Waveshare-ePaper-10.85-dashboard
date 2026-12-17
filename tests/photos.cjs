@@ -31,6 +31,11 @@ assert.ok(sum(1)>sum(-1));
 assert.ok(image.data.every(n=>n===255||n===0));
 (async()=>{
   const png=await photoPNG({...image,getContext:()=>({getImageData:()=>image})});
+  env.state.photos.push({id:'mine-4',src:png});
+  assert.equal(decodeURIComponent(env.picturePreview('mine-4')),png);
+  assert.equal(env.picturePreview('missing'),'');
+  for(const src of ['https://example.invalid/image.png','data:image/svg+xml,svg',png+'"',null])
+    assert.equal(env.previewPng(src),'');
   const bytes=Buffer.from(png.split(',')[1],'base64');
   assert.equal(bytes.readUInt32BE(16),9);
   assert.equal(bytes.readUInt32BE(20),2);

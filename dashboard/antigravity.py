@@ -2,10 +2,13 @@ import os
 import sys
 import json
 import time
-import urllib.parse
-from urllib.parse import urlparse, parse_qs
+import base64
+import hashlib
+import secrets
+import warnings
+from urllib.parse import parse_qs, urlencode, urlsplit
 import requests
-from getpass import getpass
+from getpass import GetPassWarning, getpass
 
 if __package__:
     from .private_store import private_file
@@ -20,6 +23,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent.parent
 LOG_FILE = SCRIPT_DIR / "limits.log"
 TOKEN_FILE = SCRIPT_DIR / "antigravity_creds.json"
 LIMITS_FILE = SCRIPT_DIR / "limits.json"
+REDIRECT_URI = "http://127.0.0.1:8080/callback"
 
 if __name__ == "__main__":
     logging.basicConfig(
@@ -61,8 +65,22 @@ def client_credentials():
 
 
 def generate_state():
-    import secrets
     return secrets.token_urlsafe(32)
+
+
+def _callback_code(callback_url, state):
+    if len(callback_url) > 8192 or not callback_url.startswith(REDIRECT_URI + "?"):
+        return None
+    try:
+        parsed = urlsplit(callback_url)
+        params = parse_qs(parsed.query, keep_blank_values=True, max_num_fields=32)
+    except ValueError:
+        return None
+    codes, states = params.get("code", []), params.get("state", [])
+    if (parsed.fragment or "error" in params or len(codes) != 1 or not codes[0].strip()
+            or len(states) != 1 or not states[0].isascii() or not secrets.compare_digest(states[0], state)):
+        return None
+    return codes[0]
 
 
 def save_tokens(token_data):
@@ -71,7 +89,7 @@ def save_tokens(token_data):
         'refresh_token': token_data.get('refresh_token'),
         'expires_at': time.time() + token_data.get('expires_in', 3600),
     }
-    if 'refresh_token' not in token_data:
+    if not tokens['refresh_token']:
         old_tokens = load_tokens()
         if old_tokens and 'refresh_token' in old_tokens:
             tokens['refresh_token'] = old_tokens['refresh_token']
@@ -87,25 +105,34 @@ def load_tokens():
     except Exception:
         return None
 
+def _exchange(data):
+    try:
+        resp = requests.post(OAUTH_CONFIG['tokenUrl'], data=data, timeout=60, allow_redirects=False)
+        if resp.status_code != 200:
+            logging.error("Token exchange failed: %s", resp.status_code)
+            return None
+        result = resp.json()
+        access = result.get('access_token') if isinstance(result, dict) else None
+        if not isinstance(access, str) or not access.strip():
+            logging.error("Antigravity returned an invalid token response.")
+            return None
+        save_tokens(result)
+        return access
+    except (requests.RequestException, OSError, ValueError, TypeError):
+        logging.error("Unable to retrieve or store Antigravity credentials.")
+        return None
+
+
 def refresh_access_token(refresh_token):
     client = client_credentials()
     if not client or not refresh_token:
         return None
     logging.info("Refreshing access token...")
-    data = {
+    return _exchange({
         'refresh_token': refresh_token,
         **client,
         'grant_type': 'refresh_token'
-    }
-    
-    resp = requests.post(OAUTH_CONFIG['tokenUrl'], data=data, timeout=60)
-    if not resp.ok:
-        logging.error(f"Token refresh failed: {resp.status_code}")
-        return None
-        
-    token_data = resp.json()
-    save_tokens(token_data)
-    return token_data.get('access_token')
+    })
 
 def get_valid_access_token():
     if not client_credentials():
@@ -127,72 +154,59 @@ def interactive_auth() -> bool:
     if load_tokens():
         return True
 
-    redirect_uri = "http://127.0.0.1:8080/callback" 
+    if not (sys.stdin and sys.stdin.isatty() and sys.stderr and sys.stderr.isatty()):
+        return False
     state = generate_state()
+    verifier = secrets.token_urlsafe(64)
+    digest = hashlib.sha256(verifier.encode('ascii')).digest()
+    challenge = base64.urlsafe_b64encode(digest).rstrip(b'=').decode('ascii')
     
     params = {
         'client_id': client['client_id'],
-        'redirect_uri': redirect_uri,
+        'redirect_uri': REDIRECT_URI,
         'response_type': 'code',
         'scope': ' '.join(OAUTH_CONFIG['scopes']),
         'access_type': 'offline',
         'prompt': 'consent',
-        'state': state
+        'state': state,
+        'code_challenge': challenge,
+        'code_challenge_method': 'S256'
     }
-    
-    auth_url = f"{OAUTH_CONFIG['authUrl']}?{urllib.parse.urlencode(params)}"
-    
-    print("\n" + "=" * 60)
-    print("  ANTIGRAVITY AUTHORIZATION REQUIRED")
-    print("=" * 60)
-    print("1. Copy this URL and open it in your browser:\n")
-    print(f"   {auth_url}\n")
-    print("2. Login with your Google account.")
-    print("3. You will be redirected to a dead localhost URL.")
-    print("4. Copy the ENTIRE localhost redirect URL and paste it below.\n")
-    
-    pasted_url = getpass('Paste the full localhost redirect URL here (or press Enter to disable): ').strip()
+
+    # Only show the one-time authorization URL at the interactive terminal.
+    auth_url = f"{OAUTH_CONFIG['authUrl']}?{urlencode(params)}"
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", GetPassWarning)
+            pasted_url = getpass(
+                f"Open this URL in your browser and sign in to Google.\n\n{auth_url}\n\n"
+                "Copy the entire localhost callback URL, even if the page fails to load.\n"
+                "Paste it here (hidden) or press Enter to cancel: "
+            ).strip()
+    except (GetPassWarning, EOFError, OSError):
+        return False
     if not pasted_url:
         print("Authorization cancelled. Antigravity widget is disabled.\n")
         return False
         
-    try:
-        parsed_url = urlparse(pasted_url)
-        query_params = parse_qs(parsed_url.query)
-        
-        if 'error' in query_params:
-            logging.error("Antigravity authorization was declined")
-            return False
-            
-        code = query_params.get('code', [None])[0]
-        returned_state = query_params.get('state', [None])[0]
-        
-        if parsed_url._replace(query="", fragment="").geturl() != redirect_uri or not code or returned_state != state:
-            logging.error("Invalid URL: Missing code or state mismatch")
-            return False
-            
-        logging.info("Exchanging code for tokens...")
-        data = {
-            'code': code,
-            **client,
-            'redirect_uri': redirect_uri,
-            'grant_type': 'authorization_code'
-        }
-        
-        resp = requests.post(OAUTH_CONFIG['tokenUrl'], data=data, timeout=60)
-        if not resp.ok:
-            logging.error(f"Token exchange failed: {resp.status_code}")
-            return False
-            
-        token_data = resp.json()
-        save_tokens(token_data)
-        print("Antigravity Authorization Successful!\n")
-        return True
-    except Exception as e:
-        print(f"Failed to auth Antigravity: {type(e).__name__}")
+    code = _callback_code(pasted_url, state)
+    if not code:
+        print("Invalid or expired Antigravity callback. Start sign-in again.")
         return False
+    if not _exchange({
+        'code': code,
+        'code_verifier': verifier,
+        **client,
+        'redirect_uri': REDIRECT_URI,
+        'grant_type': 'authorization_code'
+    }):
+        return False
+    print("Antigravity Authorization Successful!\n")
+    return True
 
 def make_api_request(endpoint, body=None):
+    if not endpoint.startswith('/') or endpoint.startswith('//'):
+        return None
     access_token = get_valid_access_token()
     if not access_token:
         return None
@@ -204,8 +218,8 @@ def make_api_request(endpoint, body=None):
         'User-Agent': CLOUDCODE_CONFIG['userAgent']
     }
     
-    resp = requests.post(url, headers=headers, json=body or {}, timeout=15)
-    if not resp.ok:
+    resp = requests.post(url, headers=headers, json=body or {}, timeout=15, allow_redirects=False)
+    if resp.status_code != 200:
         logging.error(f"API request failed: {resp.status_code}")
         return None
         

@@ -11,6 +11,18 @@ function photoChoices(){
  const today=photoFor('daily-album');
  return [...SCENES,...(today?[{id:'daily-album',group:'Mine',name:'Daily album',src:today.src}]:[]),...state.photos]
 }
+function previewPng(src){
+ const prefix='data:image/png;base64,';
+ if(typeof src!=='string'||!src.startsWith(prefix+'iVBORw0KGgo')||src.length>4000000)return '';
+ const payload=src.slice(prefix.length);
+ if(payload.length%4!==0||!/^[a-zA-Z0-9+/]+={0,2}$/.test(payload))return '';
+ return 'data:image/png;base64,'+encodeURIComponent(payload);
+}
+function picturePreview(key){
+ // A library item selects an asset by ID. Only built-in scenes can use SVG.
+ const scene=SCENES.find(item=>item.id===key);
+ return scene?scene.src:previewPng(photoFor(key)?.src);
+}
 async function getPhotoArt(t,dark,date){
  const p=photoFor(t.asset,date);if(!p)return null;
  if(!artCache.has(p.id))artCache.set(p.id,getImage(p.src).catch(()=>null));
@@ -87,18 +99,21 @@ function registerPhotoCamera(dialog, importStill, hasPreview){
  // values are local indexes. Neither the ticket nor the label enters photos.
  const trigger=$('phHome'),bar=$('phHomeBar'),list=$('phHomeList'),use=$('phHomeStill');
  const status=$('phHomeStatus'),retry=$('phHomeRetry');
+ const password=$('phHomePassword'),unlock=$('phHomeUnlock'),setup=$('phHomeSetup');
  let sequence=0,tickets=[];
  function clear(){
   sequence++;tickets=[];
   list.replaceChildren();list.hidden=use.hidden=retry.hidden=true;
+  password.value='';password.hidden=unlock.hidden=setup.hidden=true;
   status.textContent=''
  }
  function close(){
   clear();bar.hidden=true;trigger.setAttribute('aria-expanded','false')
  }
  function active(n){return sequence===n&&dialog.open&&!bar.hidden}
- async function discover(){
+ async function discover(confirm=false){
   if(!onPi||!dialog.open)return;
+  const credentials=confirm===true?{password:password.value}:{};
   clear();bar.hidden=false;trigger.setAttribute('aria-expanded','true');
   if(!hub.ha?.active){
    status.textContent='Connect Home Assistant in Connections to choose a camera.';
@@ -106,8 +121,24 @@ function registerPhotoCamera(dialog, importStill, hasPreview){
   }
   const n=sequence;status.textContent='Finding cameras…';
   try{
-   const result=await hubRequest('/cameras',hAuth({}));
+   const response=hubRequest('/cameras',hAuth(credentials));
+   delete credentials.password;
+   const result=await response;
    if(!active(n))return;
+   if(result.cameraAuth==='setup'){
+    status.textContent='Set a Paperboard password under Device before using cameras on this network.';
+    setup.hidden=false;retry.hidden=false;return
+   }
+   if(result.cameraAuth==='limited'){
+    status.textContent='Too many attempts. Wait five minutes and try again.';
+    retry.hidden=false;return
+   }
+   if(result.cameraAuth){
+    status.textContent=result.cameraAuth==='retry'?'Check your Paperboard password and try again.':
+      'Confirm your Paperboard password to access cameras in this browser for five minutes.';
+    password.hidden=unlock.hidden=false;
+    password.focus();return
+   }
    const cameras=result.cameras||[];
    if(!cameras.length){
     status.textContent='No cameras available for this Home Assistant account.';
@@ -129,6 +160,8 @@ function registerPhotoCamera(dialog, importStill, hasPreview){
  trigger.hidden=!onPi;
  trigger.onclick=()=>bar.hidden?discover():close();
  retry.onclick=discover;
+ unlock.onclick=()=>{if(!unlock.hidden&&password.reportValidity())discover(true)};
+ password.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();unlock.click()}};
  list.onchange=()=>{use.disabled=list.value===''||!tickets[Number(list.value)]};
  use.onclick=async()=>{
   if(!onPi||use.disabled||!dialog.open||bar.hidden||list.value==='')return;
@@ -161,6 +194,9 @@ function registerPhotos(){
   '<input id="phCamera" type="file" accept="image/*" capture="environment" hidden>'+
   '<span>Up to 20 MB · JPEG, PNG, WebP or AVIF</span></div>'+
   '<div id="phHomeBar" hidden><p id="phHomeStatus" role="status"></p>'+
+  '<input id="phHomePassword" type="password" aria-label="Paperboard password" placeholder="Paperboard password" autocomplete="current-password" maxlength="128" required hidden>'+
+  '<button type="button" class="primary" id="phHomeUnlock" hidden>Confirm password</button>'+
+  '<a id="phHomeSetup" href="/?device" target="_blank" rel="noopener" hidden>Open device settings</a>'+
   '<select id="phHomeList" aria-label="Home Assistant camera" autocomplete="off" hidden></select>'+
   '<button type="button" class="primary" id="phHomeStill" hidden disabled>Get still</button>'+
   '<button type="button" class="bordered" id="phHomeRetry" hidden>Refresh camera list</button></div>'+

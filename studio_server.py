@@ -1,8 +1,6 @@
 """Paperboard. HTTPS with device pairing, plus a loopback-only SSH entrance."""
 import argparse
-import base64
 import copy
-import hashlib
 import http.server
 import io
 import ipaddress
@@ -21,7 +19,7 @@ from urllib.parse import urlsplit
 import config_server as legacy
 import paperboard
 from dashboard import dashboard_config as cfg, dashboard_defaults, house_readings
-from dashboard.access import Access, AUTH, PAIR_DIR, COOKIE
+from dashboard.access import Access, AUTH, COOKIE, InputError
 from dashboard import board_config, board_icons, boards
 from dashboard import hub, hub_auth, hub_git, panel_sleep
 
@@ -33,8 +31,16 @@ ACCESS=Access()
 WRITE=threading.Lock()
 RENDER=threading.Lock()
 CHECK=threading.Lock()
-SECRETS=(('homeassistant','token'),('github','token'),('lastfm','api_key'),('bambu','access_code'),('calendar','urls'))
+SECRETS=tuple(legacy.PRIVATE_FIELDS.items())
 DEVICE={'name':socket.gethostname().split('.')[0].lower(),'ips':[],'fingerprint':''}
+_LAN=tuple(map(ipaddress.ip_network,('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16')))
+
+def _invalid_number(value):
+    raise InputError('Enter a finite number.')
+
+def _finite_number(value):
+    number=float(value)
+    return number if math.isfinite(number) else _invalid_number(value)
 
 def config():
     path=DATA/'dashboard_config.json'
@@ -43,16 +49,25 @@ def config():
     return cfg.default_config(DEFAULTS)
 
 def revision(c):
-    return hashlib.sha256(json.dumps(c,sort_keys=True).encode()).hexdigest()[:20]
+    return legacy._revision(c)
 
 def public(c):
-    out=copy.deepcopy(c)
-    for provider,k in SECRETS:
-        out['integrations'][provider][k]=[] if k=='urls' else ''
-    return out
+    return legacy._public_settings(c)
+
+def diagnostic_frame(frame):
+    """Export panel health only. Dashboard names and timestamps stay local."""
+    if not isinstance(frame,dict):
+        return {}
+    result={k:frame[k] for k in ('sleeping','visual','fault') if type(frame.get(k)) is bool}
+    for key in ('failures','partials'):
+        if type(frame.get(key)) is int and 0<=frame[key]<=100000:
+            result[key]=frame[key]
+    if frame.get('refreshKind') in ('white','partial','full'):
+        result['refreshKind']=frame['refreshKind']
+    return result
 
 def info(c,local):
-    return dict(config=public(c),defaults=cfg.default_config(DEFAULTS),meta=legacy.metadata(True),revision=revision(c),
+    return dict(config=public(c),defaults=public(cfg.default_config(DEFAULTS)),meta=legacy.metadata(True),revision=revision(c),
                 templates=boards.TEMPLATES,widgets=boards.WIDGETS,icons=board_icons.ICONS,
                 paired=paperboard.paired(),sensorKeys=sorted(house_readings._KEYS),device=DEVICE,local=local,
                 password=ACCESS.has_password(),path='On this Pi',frame=paperboard.cached('last.json'),
@@ -60,47 +75,32 @@ def info(c,local):
 
 def prepare(data,old,clear=()):
     if not isinstance(data,dict) or not all(isinstance(data.get(k),dict) for k in ('profiles','integrations','location','display','house')):
-        raise ValueError('Invalid dashboard configuration.')
+        raise InputError('Invalid dashboard configuration.')
     if data.get('active_profile') not in data['profiles']:
-        raise ValueError('Choose an existing profile.')
+        raise InputError('Choose an existing profile.')
     display=data['display']
     if display.get('rotation') and len(set(display.get('order',[])).intersection(data['profiles']))<2:
-        raise ValueError('Choose at least two profiles to rotate.')
+        raise InputError('Choose at least two profiles to rotate.')
     if not isinstance(display.get('interval'),int) or not 1<=display['interval']<=1440:
-        raise ValueError('Choose a whole number of minutes from 1 to 1440.')
+        raise InputError('Choose a whole number of minutes from 1 to 1440.')
     if display.get('font') not in ('original','aldrich','classic','barlow') or display.get('mode') not in ('paper','ink') or display.get('orientation') not in (0,180):
-        raise ValueError('Unknown display option.')
+        raise InputError('Unknown display option.')
     for key,limit in [('lat',90),('lon',180)]:
         value=data['location'].get(key)
         if type(value) not in (int,float) or not -limit<=value<=limit:
-            raise ValueError('Enter valid weather coordinates.')
+            raise InputError('Enter valid weather coordinates.')
     if len(data['profiles'])>24 or any(not re.fullmatch('[a-z0-9][a-z0-9_-]{0,63}',k) or k in ('constructor','prototype') for k in data['profiles']):
-        raise ValueError('Invalid profile name or too many profiles.')
+        raise InputError('Invalid profile name or too many profiles.')
     board_config.validate(data)
-    new=cfg.merge_config(data,DEFAULTS)
-    for provider,k in SECRETS:
-        target=new['integrations'][provider]
-        previous=old['integrations'][provider]
-        if provider in clear:
-            target[k]=[] if k=='urls' else ''
-        elif not target[k] and previous[k]:
-            if provider=='homeassistant' and target['base_url']!=previous['base_url']:
-                raise ValueError('Enter a new Home Assistant token when changing its server address.')
-            if provider=='bambu' and target['ip']!=previous['ip']:
-                raise ValueError('Enter a new access code when changing the printer address.')
-            target[k]=previous[k]
+    new=legacy._merge_private({**data,'clear':[] if clear==() else clear},old)
     ha=new['integrations']['homeassistant']
-    if ha['base_url']:
-        u=urlsplit(ha['base_url'])
-        if u.scheme not in ('http','https') or not u.hostname or u.username or u.password or u.query or u.fragment:
-            raise ValueError('Enter a Home Assistant base URL without credentials.')
     if new['house']['paired'] and not paperboard.paired():
-        raise ValueError('This Pi has no existing Home Assistant sign-in.')
-    if any(k not in house_readings._KEYS or not re.fullmatch(r'(?:sensor|binary_sensor)\.[a-z0-9_]+',v)
+        raise InputError('This Pi has no existing Home Assistant sign-in.')
+    if any(k not in house_readings._KEYS or not re.fullmatch(r'(?:sensor|binary_sensor)\.[a-z0-9_]{1,220}',v)
            for k,v in new['house']['sensors'].items()):
-        raise ValueError('Select valid sensor or binary_sensor IDs for the House profile.')
-    if any(not re.fullmatch(r'[a-z][a-z0-9_]*\.[a-z0-9_]+',e.get('entity_id','')) for e in ha['entities']):
-        raise ValueError('Use one valid Home Assistant entity ID per line.')
+        raise InputError('Select valid sensor or binary_sensor IDs for the House profile.')
+    if any(not re.fullmatch(r'[a-z][a-z0-9_]{0,63}\.[a-z0-9_]{1,220}',e.get('entity_id','')) for e in ha['entities']):
+        raise InputError('Use one valid Home Assistant entity ID per line.')
     before=old['display']
     changed=any(new['display'][k]!=before[k] for k in ('rotation','order','interval'))
     new['display']['start']=int(time.time()) if changed or not before.get('start') else before['start']
@@ -121,10 +121,14 @@ def get_sensors(c):
             sensors.append([key,str((it.get('attributes') or {}).get('friendly_name',key))[:90]])
     return sorted(sensors)
 
-class Handler(http.server.BaseHTTPRequestHandler):
+class SafeResponse(http.server.BaseHTTPRequestHandler):
     server_version='Paperboard'
     sys_version=''
     def log_message(self,*args): pass
+    def send_error(self,code,message=None,explain=None):
+        # BaseHTTPRequestHandler's default error page can repeat a URL or method.
+        self.close_connection=True
+        self.response(code,dict(error='Could not process the request.'))
     def response(self,status,body,mime='application/json',cookie=None,location=None,encoded=False):
         if isinstance(body,(dict,list)):
             body=json.dumps(body,allow_nan=False).encode()
@@ -136,16 +140,25 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_header('Cache-Control','no-store')
         self.send_header('X-Frame-Options','DENY')
         self.send_header('X-Content-Type-Options','nosniff')
+        self.send_header('Cross-Origin-Resource-Policy','same-origin')
+        self.send_header('Cross-Origin-Opener-Policy','same-origin-allow-popups')
+        self.send_header('Permissions-Policy','camera=(self), geolocation=(self), microphone=(), payment=(), usb=(), display-capture=()')
         self.send_header('Referrer-Policy','no-referrer')
         self.send_header('Content-Security-Policy',"default-src 'self'; font-src 'self' data:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
         if cookie:self.send_header('Set-Cookie',cookie)
         if location:self.send_header('Location',location)
         self.end_headers()
-        if self.command!='HEAD':
+        if getattr(self,'command',None)!='HEAD':
             self.wfile.write(body)
+
+class Handler(SafeResponse):
     def trusted(self):
         return self.server.local or ACCESS.valid(self.headers.get('Cookie',''))
     def guard(self):
+        if (len(self.headers.get_all('Host',[]))!=1 or len(self.headers.get_all('Cookie',[]))>1
+                or not self.path.startswith('/') or self.path.startswith('//')):
+            self.response(400,dict(error='Open the device address directly.'))
+            return False
         host=self.headers.get('Host','').lower()
         name=host.split(':')[0]
         valid={'127.0.0.1','localhost'} if self.server.local else set(DEVICE['ips']+[DEVICE['name'],DEVICE['name']+'.local',self.connection.getsockname()[0]])
@@ -155,7 +168,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.command=='POST':
             origin=self.headers.get('Origin','')
             expected=('http://' if self.server.local else 'https://')+host
-            if origin!=expected or self.headers.get('Sec-Fetch-Site','same-origin')!='same-origin':
+            if (len(self.headers.get_all('Origin',[]))!=1 or origin!=expected
+                    or self.headers.get('Sec-Fetch-Site','same-origin')!='same-origin'):
                 self.response(403,{'error':'Reopen the configurator to continue.'})
                 return False
         return True
@@ -205,32 +219,44 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.guard():return
         try:
+            route=urlsplit(self.path).path
+            if route not in ('/api/code','/api/login') and not self.trusted():
+                return self.response(401,dict(error='Sign in first.'))
+            if ('Transfer-Encoding' in self.headers or len(self.headers.get_all('Content-Length',[]))>1
+                    or len(self.headers.get_all('Content-Type',[]))>1):
+                return self.response(400,dict(error='Send one JSON request.'))
             length=int(self.headers.get('Content-Length',0))
-            limit=3145728 if urlsplit(self.path).path in ('/api/hub/preview','/api/hub/apply','/api/hub/import') else 524288
+            limit=3145728 if route in ('/api/hub/preview','/api/hub/apply','/api/hub/import') else 524288
+            if route in ('/api/login','/api/code','/api/password','/api/hub/cameras','/api/hub/camera'):
+                limit=4096
             if length<0 or length>limit:
                 return self.response(413,dict(error='Request too large.'))
             if length and self.headers.get_content_type()!='application/json':
                 return self.response(415,{})
-            j=json.loads(self.rfile.read(length)) if length else {}
+            j=json.loads(self.rfile.read(length),parse_constant=_invalid_number,parse_float=_finite_number) if length else {}
             if not isinstance(j,dict): return self.response(400,{})
-            route=urlsplit(self.path).path
             if route=='/api/code':
                 if panel_sleep.scheduled(hub.load(DATA), time.time()):
                     return self.response(423,dict(error='Display asleep. Use an existing sign-in or the local SSH launcher, or request a code after wake-up.'))
                 ACCESS.request_code()
                 return self.response(200,dict(ok=True))
             if route=='/api/login':
-                if not ACCESS.login(j.get('password')):
+                cookie=ACCESS.sign_in(j.get('password'),self.headers.get('Cookie',''))
+                if not cookie:
                     return self.response(401,dict(error='Check the password or current display code.'))
-                return self.response(200,dict(ok=True),cookie=ACCESS.issue())
+                return self.response(200,dict(ok=True),cookie=cookie)
             if not self.trusted(): return self.response(401,dict(error='Sign in first.'))
             if route.startswith('/api/hub/'):
                 return hub.post(sys.modules[__name__],self,route,j)
             if route=='/api/password':
-                if not self.server.local and ACCESS.has_password() and not ACCESS.login(j.get('old')):
-                    return self.response(403,dict(error='Check the current password.'))
-                ACCESS.change(j.get('password'))
-                return self.response(200,dict(ok=True),cookie=None if self.server.local else ACCESS.issue())
+                with ACCESS.directory_lock:
+                    if not self.trusted():
+                        return self.response(401,dict(error='Sign in first.'))
+                    if not self.server.local and ACCESS.has_password() and not ACCESS.login(j.get('old')):
+                        return self.response(403,dict(error='Check the current password.'))
+                    ACCESS.change(j.get('password'))
+                    cookie=None if self.server.local else ACCESS.issue()
+                return self.response(200,dict(ok=True),cookie=cookie)
             if route=='/api/logout':
                 ACCESS.logout(self.headers.get('Cookie',''))
                 return self.response(200,{},cookie=COOKIE+'=; Max-Age=0; Secure; HttpOnly; SameSite=Strict; Path=/')
@@ -242,7 +268,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 import zipfile
                 buf=io.BytesIO()
                 with zipfile.ZipFile(buf,'w') as z:
-                    z.writestr('status.json',json.dumps({'service':legacy.service_status(),'frame':paperboard.cached('last.json')},indent=2))
+                    z.writestr('status.json',json.dumps({'service':legacy.service_status(),'frame':diagnostic_frame(paperboard.cached('last.json'))},indent=2))
                 return self.response(200,buf.getvalue(),'application/zip')
             if route in ('/api/config','/api/apply','/api/preview','/api/sensors'):
                 with WRITE:
@@ -285,28 +311,30 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return self.response(429,dict(error='Preview busy. Try again shortly.'))
                 try:
                     profile=j.get('profile')
-                    if profile not in new['profiles']:raise ValueError('Choose a profile.')
+                    if profile not in new['profiles']:raise InputError('Choose a profile.')
                     image=paperboard.preview(new,profile)
                     buf=io.BytesIO()
                     image.save(buf,format='PNG')
                     return self.response(200,buf.getvalue(),'image/png')
                 finally: RENDER.release()
             return self.response(404,{})
-        except (ValueError,TypeError,KeyError,OverflowError) as exc:
-            msg=str(exc) if type(exc)==ValueError and str(exc).endswith('.') else 'Check the submitted settings.'
-            self.response(400,dict(error=msg))
+        except (InputError,legacy.InputError,hub_auth._InputError) as exc:
+            self.response(400,dict(error=str(exc)))
+        except (ValueError,TypeError,KeyError,OverflowError,RecursionError):
+            self.response(400,dict(error='Check the submitted settings.'))
         except Exception:
             self.response(500,dict(error='The Pi could not complete that request. Please retry.'))
 
-class Redirect(http.server.BaseHTTPRequestHandler):
-    def log_message(self,*args):pass
+class Redirect(SafeResponse):
     def do_GET(self):
-        name=self.headers.get('Host','').split(':')[0].lower()
-        if name not in DEVICE['ips']+[self.connection.getsockname()[0],DEVICE['name']+'.local']:
-            name=DEVICE['name']+'.local'
-        self.send_response(302)
-        self.send_header('Location','https://'+name+'/')
-        self.end_headers()
+        # Build Location only from the Pi's own network configuration.
+        local=str(ipaddress.IPv4Address(self.connection.getsockname()[0]))
+        name=local
+        if re.fullmatch(r'[a-z0-9][a-z0-9-]{0,62}',DEVICE['name']):
+            dns=DEVICE['name']+'.local'
+            if self.headers.get('Host','').lower() in (dns,dns+':80'):
+                name=dns
+        self.response(302,b'',location='https://'+name+'/')
     do_HEAD=do_GET
 
 class Server(http.server.ThreadingHTTPServer):
@@ -318,7 +346,10 @@ class Server(http.server.ThreadingHTTPServer):
         self.slots=threading.BoundedSemaphore(10)
         super().__init__(addr,handler)
     def verify_request(self,request,addr):
-        return ipaddress.ip_address(addr[0]).is_private
+        peer=ipaddress.ip_address(addr[0])
+        if self.local:
+            return peer.is_loopback
+        return peer.is_loopback or peer.is_link_local or any(peer in net for net in _LAN)
     def process_request(self,request,addr):
         if not self.slots.acquire(blocking=False):
             return self.shutdown_request(request)

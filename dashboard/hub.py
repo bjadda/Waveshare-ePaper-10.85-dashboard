@@ -7,7 +7,7 @@ import re
 import time
 
 from dashboard import hub_auth, hub_camera, hub_git, hub_sources, hub_trial, ink_render, house_forecast, news, panel_sleep
-from dashboard.access import atomic
+from dashboard.access import atomic, InputError
 
 def digest(data):
     return hashlib.sha256(json.dumps(data, sort_keys=True, allow_nan=False).encode()).hexdigest()[:24]
@@ -17,14 +17,14 @@ def load(root):
     try:
         data = json.loads((root / 'hub.json').read_text(encoding='utf8'))
         if data.get('version') != 1:
-            raise ValueError('Unsupported Integration Hub version.')
+            raise InputError('Unsupported Integration Hub version.')
         return data
     except FileNotFoundError:
         return dict(version=1, enabled=False, started=0, project=None, bindings={}, direct=False)
 
 
 def save(root, doc):
-    root.mkdir(parents=True, exist_ok=True)
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
     atomic(root / 'hub.json', json.dumps(doc, separators=(',', ':'), allow_nan=False))
 
 
@@ -92,13 +92,18 @@ def update_project(doc, raw):
 def view(app, config, doc):
     links = config['integrations']
     ha, gh = links['homeassistant'], links['github']
+    try:
+        ha_url = hub_auth._origin(ha['base_url']) if ha['base_url'] else ''
+    except ValueError:
+        # Never echo credentials or query strings from older configurations.
+        ha_url = ''
     live = readings(app, config, doc)
     return dict(revision=app.revision(config), version=digest(doc), project=doc['project'],
                 trialAt=doc.get('trialAt', 0),
                 bindings=doc['bindings'], enabled=doc['enabled'], started=doc['started'],
                 catalog=hub_sources.catalog(), setup=config['display']['setup'],
                 ha=dict(available=app.paperboard.paired(), active=config['house']['paired'] or bool(ha['token']),
-                        paired=config['house']['paired'], oauth=hub_auth.oauth(config), url=ha['base_url']),
+                        paired=config['house']['paired'], oauth=hub_auth.oauth(config), url=ha_url),
                 github=dict(repo=next(iter(gh['repositories']), ''), signed=bool(gh['token']),
                             enabled=config['widgets']['github'], app=hub_git.enabled(), oauth=hub_git.oauth(config)),
                 labels=config['house']['labels'], location=config['location'],
@@ -131,7 +136,7 @@ def _connection(app, old, doc, req):
         link = links['homeassistant']
         use_pair = not disconnect and req.get('paired') is True
         if use_pair and not app.paperboard.paired():
-            raise ValueError('This device has no existing Home Assistant sign-in.')
+            raise InputError('This device has no existing Home Assistant sign-in.')
         updated['house']['paired'] = use_pair
         if disconnect or use_pair:
             link.update(base_url='', token='')
@@ -139,14 +144,14 @@ def _connection(app, old, doc, req):
             url = hub_auth._origin(req['url'])
             token = req['token'].strip()
             if not re.fullmatch(r'[\w.-]{16,4096}', token):
-                raise ValueError('Use a dedicated long-lived access token.')
+                raise InputError('Use a dedicated long-lived access token.')
             link.update(base_url=url, token=token)
         if not disconnect:
             try:
                 if not isinstance(app.paperboard.home_client(updated).get('/api/'), dict):
                     raise RuntimeError()
             except Exception:
-                raise ValueError('Could not verify Home Assistant. Check its address and sign-in.') from None
+                raise InputError('Could not verify Home Assistant. Check its address and sign-in.') from None
         else:
             widgets['homeassistant'] = False
     elif provider == 'github':
@@ -156,18 +161,18 @@ def _connection(app, old, doc, req):
             gh.update(repositories=[], token='')
         else:
             if not re.fullmatch(r'[a-zA-Z0-9-]{1,39}/[a-zA-Z0-9_.-]{1,100}', repo) or repo.split('/')[1] in ('.', '..'):
-                raise ValueError('Enter a GitHub repository URL or owner/repository.')
+                raise InputError('Enter a GitHub repository URL or owner/repository.')
             if not req.get('keep'):
                 token = req.get('token','').strip()
                 if token and not re.fullmatch('[A-Za-z0-9_]{16,512}', token):
-                    raise ValueError('Check your GitHub token.')
+                    raise InputError('Check your GitHub token.')
                 gh['token'] = token
             try:
                 live = hub_sources.test_github(repo, hub_git.resolve(updated)['integrations']['github']['token'])
             except Exception:
-                raise ValueError('Could not read the repository. Check its name, read permissions and GitHub rate limit.') from None
+                raise InputError('Could not read the repository. Check its name, read permissions and GitHub rate limit.') from None
             if not live:
-                raise ValueError('No repository readings returned. Check access and retry.')
+                raise InputError('No repository readings returned. Check access and retry.')
             gh['repositories'] = [repo] + [r for r in gh['repositories'][1:] if r != repo]
         widgets['github'] = not disconnect
     elif provider == 'bambu':
@@ -183,14 +188,14 @@ def _connection(app, old, doc, req):
     elif provider == 'weather':
         lat, lon = req['lat'], req['lon']
         if any(type(x) not in (float, int) for x in (lat, lon)) or not (-90 <= lat <= 90 and -180 <= lon <= 180):
-            raise ValueError('Choose valid coordinates.')
+            raise InputError('Choose valid coordinates.')
         try:
             house_forecast.fetch(lat, lon)
         except Exception:
-            raise ValueError('Forecast unavailable. Check the location and retry.') from None
+            raise InputError('Forecast unavailable. Check the location and retry.') from None
         updated['location'] = dict(lat=lat, lon=lon)
     else:
-        raise ValueError('Unknown integration.')
+        raise InputError('Unknown integration.')
     return updated
 
 
@@ -213,7 +218,7 @@ def post(app, handler, route, req):
             doc['project'] = ink_render.validate(req['project'])
             board = req['board']
             if board not in doc['project']['layouts']:
-                raise ValueError('Choose a dashboard.')
+                raise InputError('Choose a dashboard.')
             snap = fresh(app.paperboard.cached('hub-live.json'), signature(old,doc))
             at=req.get('at')
             now=time.time()
@@ -272,16 +277,16 @@ def post(app, handler, route, req):
             if key in labels:
                 label = labels[key].strip()
                 if not 1 <= len(label) <= 18 or not label.isprintable():
-                    raise ValueError('Use 1–18 characters for each device name.')
+                    raise InputError('Use 1–18 characters for each device name.')
                 updated['house']['labels'][key] = label
     elif action == 'apply':
         update_project(doc, req['project'])
         trial = req.get('trial') is True
         if trial and old['display']['setup']:
-            raise ValueError('Finish setup before starting a rotation test.')
+            raise InputError('Finish setup before starting a rotation test.')
         now = time.time()
         if trial and panel_sleep.scheduled(doc, now):
-            raise ValueError('The panel is scheduled to sleep. Change the sleep hours or wait until it wakes to test the rotation.')
+            raise InputError('The panel is scheduled to sleep. Change the sleep hours or wait until it wakes to test the rotation.')
         hub_trial.schedule(doc, trial, now)
         if old['display']['setup']:
             updated = copy.deepcopy(old)

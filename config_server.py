@@ -1,13 +1,17 @@
 #!/usr/bin/python3
 # -*- coding:utf-8 -*-
 import argparse
+import copy
+import hmac
 import io
 import json
 import os
 import platform
 import re
+import secrets
 import subprocess
 import sys
+import threading
 import time
 import urllib.parse
 import zipfile
@@ -38,8 +42,111 @@ DEBUG_FILES = {
     'roborock_stats.json': 'roborock_stats.json',
 }
 
-BEARER_RE = re.compile(r'(?i)(bearer\s+)[a-z0-9._~+/=-]+')
-SECRET_ASSIGN_RE = re.compile(r"(?i)(token|secret|password|access_code|api[_-]?key|authorization|cookie|credential|client_secret)([\"']?\s*[:=]\s*[\"']?)[^\"'\s,}]+")
+PRIVATE_FIELDS = {
+    'bambu': 'access_code', 'lastfm': 'api_key', 'homeassistant': 'token',
+    'github': 'token', 'calendar': 'urls',
+}
+WRITE = threading.Lock()
+REVISION_KEY = secrets.token_bytes(32)
+
+
+class InputError(ValueError):
+    """Only fixed, non-sensitive messages should be passed to the browser."""
+
+
+def _read_settings():
+    # The display can fall back to defaults on read errors. The editor must
+    # never overwrite a damaged but recoverable file with those defaults.
+    try:
+        with open(dashboard_config.config_path(BASE_DIR), encoding='utf-8-sig') as source:
+            raw = json.load(source)
+    except FileNotFoundError:
+        return dashboard_config.default_config(DEFAULTS)
+    if not isinstance(raw, dict):
+        raise ValueError('Invalid settings format')
+    return dashboard_config.merge_config(raw, DEFAULTS)
+
+
+def _revision(config):
+    # A process-local MAC avoids publishing a reusable hash of the credentials.
+    return hmac.digest(REVISION_KEY, json.dumps(config, sort_keys=True).encode(), 'sha256').hex()
+
+
+def _valid_base(url):
+    if not url:
+        return True
+    try:
+        parts = urllib.parse.urlsplit(url)
+        return (parts.scheme in ('http', 'https') and bool(parts.hostname) and
+                parts.username is None and parts.password is None and not parts.query and
+                not parts.fragment and parts.port != 0 and '\\' not in url and
+                not any(c.isspace() for c in url))
+    except ValueError:
+        return False
+
+
+def _public_settings(config):
+    public = copy.deepcopy(config)
+    links = public['integrations']
+    for provider, field in PRIVATE_FIELDS.items():
+        links[provider][field] = [] if field == 'urls' else ''
+    if not _valid_base(links['homeassistant']['base_url']):
+        links['homeassistant']['base_url'] = ''
+    return public
+
+
+def _config_payload(config):
+    return dict(config=_public_settings(config), revision=_revision(config),
+                stored=[name for name, field in PRIVATE_FIELDS.items()
+                        if config['integrations'][name][field]],
+                path=dashboard_config.config_path(BASE_DIR))
+
+
+def _merge_private(incoming, old):
+    """Keep secrets on the device. Never carry a saved secret to a new target."""
+    clear = incoming.get('clear', [])
+    if (not isinstance(clear, list) or
+            not all(isinstance(name, str) and name in PRIVATE_FIELDS for name in clear)):
+        raise InputError('Choose the saved credentials to remove.')
+    submitted = incoming.get('integrations')
+    if not isinstance(submitted, dict):
+        raise InputError('Reload the settings and try again.')
+    new = dashboard_config.merge_config(incoming, DEFAULTS)
+    for provider, field in PRIVATE_FIELDS.items():
+        before = old['integrations'][provider]
+        target = new['integrations'][provider]
+        data = submitted.get(provider, {})
+        if not isinstance(data, dict):
+            raise InputError('Check the integration settings.')
+        value = data.get(field)
+        if field == 'urls':
+            if isinstance(value, str):
+                # Older classic clients submit an empty string or CSV.
+                value = dashboard_config.list_value(value)
+            if value is not None and not (isinstance(value, list) and all(isinstance(s, str) for s in value)):
+                raise InputError('Enter one calendar URL per line.')
+            value = dashboard_config.list_value(value or [])
+        else:
+            if value is not None and not isinstance(value, str):
+                raise InputError('Check the new credentials.')
+            value = (value or '').strip()
+        if provider in clear:
+            if value:
+                raise InputError('Choose either remove or replace for the same credential.')
+            target[field] = [] if field == 'urls' else ''
+        elif value:
+            target[field] = value
+        else:
+            if before[field]:
+                if provider == 'homeassistant' and before['base_url'] != target['base_url']:
+                    raise InputError('Enter a new token or remove the saved token before changing servers.')
+                if provider == 'bambu' and any(before[k] != target[k] for k in ('ip','serial')):
+                    raise InputError('Enter a new access code or remove the saved code before changing printers.')
+            target[field] = before[field]
+    if not _valid_base(new['integrations']['homeassistant']['base_url']):
+        raise InputError('Use a Home Assistant base URL without embedded credentials or query parameters.')
+    return new
+
 
 def _widget_meta(widget_id, widget):
     return {
@@ -229,7 +336,7 @@ HTML = r"""<!doctype html>
             <span aria-hidden="true"><svg><use href="#icon-terminal"></use></svg></span>
             <div>
               <h3 id="integrationsTitle">Integrations</h3>
-              <p>Local credentials stored on this Pi.</p>
+              <p>Saved credentials stay on the Pi. Leave fields blank to keep them, or enter replacements.</p>
             </div>
           </div>
           <div class="integration-grid">
@@ -273,7 +380,7 @@ HTML = r"""<!doctype html>
             <fieldset>
               <legend>Calendar</legend>
               <label class="field"><span>Label</span><input id="calendarLabel" autocomplete="off"></label>
-              <label class="field"><span>ICS URLs</span><textarea id="calendarUrls" rows="3" spellcheck="false"></textarea></label>
+              <label class="field"><span>ICS URLs</span><textarea id="calendarUrls" rows="3" autocomplete="off" spellcheck="false"></textarea></label>
               <label class="field"><span>Local ICS path</span><input id="calendarPath" autocomplete="off"></label>
               <label class="field"><span>Max events</span><input id="calendarMaxEvents" type="number" min="1" max="10" step="1"></label>
             </fieldset>
@@ -987,6 +1094,15 @@ textarea {
   gap: 6px;
 }
 
+.credential-removal {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 12px;
+  font-size: .88rem;
+}
+.credential-removal input { width: auto; }
+
 @media (max-width: 1040px) {
   .app-grid {
     grid-template-columns: 1fr;
@@ -1074,6 +1190,58 @@ JS = r"""const state = {
 };
 
 const els = {};
+const privateInputs = [
+  ["homeassistant", "token", "haToken", "token"],
+  ["github", "token", "githubToken", "token"],
+  ["lastfm", "api_key", "lastfmApiKey", "API key"],
+  ["bambu", "access_code", "bambuAccessCode", "access code"],
+  ["calendar", "urls", "calendarUrls", "calendar URLs"]
+];
+
+// Keep replacement values out of the general configuration and preview state.
+function resetPrivateInputs(stored = []) {
+  state.stored = stored;
+  document.querySelectorAll(".credential-removal").forEach(node => node.remove());
+  for (const [provider, , id, label] of privateInputs) {
+    const field = els[id];
+    field.value = "";
+    field.disabled = false;
+    field.placeholder = stored.includes(provider) ? "Saved on Pi · leave blank to keep" : "Not configured";
+    const reveal = field.closest(".field").querySelector(".reveal-button");
+    if (reveal) {
+      field.type = "password";
+      reveal.setAttribute("aria-pressed", "false");
+      reveal.setAttribute("aria-label", "Show new " + label);
+      reveal.disabled = false;
+    }
+    if (!stored.includes(provider)) continue;
+    const row = document.createElement("label");
+    row.className = "credential-removal";
+    const remove = document.createElement("input");
+    remove.type = "checkbox";
+    remove.dataset.removeProvider = provider;
+    remove.addEventListener("change", () => {
+      field.value = "";
+      field.disabled = remove.checked;
+      if (reveal) reveal.disabled = remove.checked;
+      setDirty();
+    });
+    row.append(remove, "Remove saved " + label + " on save");
+    field.closest(".field").after(row);
+  }
+}
+
+function submission() {
+  const draft = clone(state.config);
+  draft.revision = state.revision;
+  draft.clear = Array.from(document.querySelectorAll("[data-remove-provider]:checked"),
+                           box => box.dataset.removeProvider);
+  for (const [provider, key, id] of privateInputs) {
+    const value = els[id].disabled ? "" : els[id].value.trim();
+    draft.integrations[provider][key] = key === "urls" ? textToList(value) : value;
+  }
+  return draft;
+}
 
 function icon(name) {
   return `<svg aria-hidden="true"><use href="#icon-${name}"></use></svg>`;
@@ -1320,22 +1488,17 @@ function renderFields() {
   els.locationLon.value = state.config.location.lon ?? "";
   els.bambuIp.value = state.config.integrations.bambu.ip ?? "";
   els.bambuSerial.value = state.config.integrations.bambu.serial ?? "";
-  els.bambuAccessCode.value = state.config.integrations.bambu.access_code ?? "";
   els.roborockEmail.value = state.config.integrations.roborock.email ?? "";
-  els.lastfmApiKey.value = state.config.integrations.lastfm.api_key ?? "";
   els.lastfmUsername.value = state.config.integrations.lastfm.username ?? "";
   els.openaiLabel.value = state.config.integrations.openai.label ?? "OPENAI / CODEX";
   els.openaiProjectIds.value = listToText(state.config.integrations.openai.project_ids);
   els.openaiModelFilters.value = listToText(state.config.integrations.openai.model_filters);
   els.calendarLabel.value = state.config.integrations.calendar.label ?? "CALENDAR";
-  els.calendarUrls.value = listToText(state.config.integrations.calendar.urls);
   els.calendarPath.value = state.config.integrations.calendar.path ?? "";
   els.calendarMaxEvents.value = state.config.integrations.calendar.max_events ?? 3;
   els.haBaseUrl.value = state.config.integrations.homeassistant.base_url ?? "";
-  els.haToken.value = state.config.integrations.homeassistant.token ?? "";
   els.haEntities.value = entitiesToText(state.config.integrations.homeassistant.entities);
   els.githubLabel.value = state.config.integrations.github.label ?? "GITHUB / DEVOPS";
-  els.githubToken.value = state.config.integrations.github.token ?? "";
   els.githubRepositories.value = listToText(state.config.integrations.github.repositories);
 }
 
@@ -1352,22 +1515,17 @@ function updateConfigFromFields() {
   state.config.location.lon = Number(els.locationLon.value);
   state.config.integrations.bambu.ip = els.bambuIp.value.trim();
   state.config.integrations.bambu.serial = els.bambuSerial.value.trim();
-  state.config.integrations.bambu.access_code = els.bambuAccessCode.value.trim();
   state.config.integrations.roborock.email = els.roborockEmail.value.trim();
-  state.config.integrations.lastfm.api_key = els.lastfmApiKey.value.trim();
   state.config.integrations.lastfm.username = els.lastfmUsername.value.trim();
   state.config.integrations.openai.label = els.openaiLabel.value.trim() || "OPENAI / CODEX";
   state.config.integrations.openai.project_ids = textToList(els.openaiProjectIds.value);
   state.config.integrations.openai.model_filters = textToList(els.openaiModelFilters.value);
   state.config.integrations.calendar.label = els.calendarLabel.value.trim() || "CALENDAR";
-  state.config.integrations.calendar.urls = textToList(els.calendarUrls.value);
   state.config.integrations.calendar.path = els.calendarPath.value.trim();
   state.config.integrations.calendar.max_events = Number(els.calendarMaxEvents.value || 3);
   state.config.integrations.homeassistant.base_url = els.haBaseUrl.value.trim();
-  state.config.integrations.homeassistant.token = els.haToken.value.trim();
   state.config.integrations.homeassistant.entities = textToEntities(els.haEntities.value);
   state.config.integrations.github.label = els.githubLabel.value.trim() || "GITHUB / DEVOPS";
-  state.config.integrations.github.token = els.githubToken.value.trim();
   state.config.integrations.github.repositories = textToList(els.githubRepositories.value);
 }
 
@@ -1379,6 +1537,7 @@ async function loadConfig() {
   state.revision = payload.revision;
   state.defaults = payload.defaults;
   state.meta = payload.meta;
+  resetPrivateInputs(payload.stored);
   els.configPath.textContent = payload.path;
   els.restartButton.disabled = !payload.meta.canRestart;
   els.restartButton.title = payload.meta.canRestart ? "Restart the systemd dashboard service" : "Start this server with --allow-restart to enable service restarts";
@@ -1397,7 +1556,7 @@ async function saveConfig(event) {
   const response = await fetch("/api/config", {
     method: "POST",
     headers: { "Content-Type": "application/json", "Accept": "application/json" },
-    body: JSON.stringify({...state.config,revision:state.revision})
+    body: JSON.stringify(submission())
   });
   if (!response.ok) {
     const payload = await response.json().catch(() => ({}));
@@ -1406,6 +1565,7 @@ async function saveConfig(event) {
   const payload = await response.json();
   state.config = payload.config;
   state.revision = payload.revision;
+  resetPrivateInputs(payload.stored);
   renderAll();
   setDirty(false);
   setStatus("Saved", "is-saved");
@@ -1415,7 +1575,8 @@ async function downloadDebugBundle() {
   setStatus("Building debug bundle...", "");
   const response = await fetch("/api/debug-bundle", {
     method: "POST",
-    headers: { "Accept": "application/zip" }
+    headers: { "Accept": "application/zip", "Content-Type": "application/json" },
+    body: "{}"
   });
   if (!response.ok) {
     const payload = await response.json().catch(() => ({}));
@@ -1437,7 +1598,8 @@ async function restartDashboard() {
   setStatus("Restarting service...", "");
   const response = await fetch("/api/restart", {
     method: "POST",
-    headers: { "Accept": "application/json" }
+    headers: { "Accept": "application/json", "Content-Type": "application/json" },
+    body: "{}"
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -1509,7 +1671,7 @@ function handleSlotInput(event) {
 
 function bindEvents() {
   els.settings.addEventListener("submit", (event) => {
-    saveConfig(event).catch((error) => setStatus(error.message, "is-error"));
+    saveConfig(event).catch((error) => { setDirty(); setStatus(error.message, "is-error"); });
   });
 
   els.settings.addEventListener("input", (event) => {
@@ -1534,7 +1696,13 @@ function bindEvents() {
   });
 
   els.resetButton.addEventListener("click", () => {
+    const before = state.config.integrations;
     state.config = clone(state.defaults);
+    // Resetting the layout must never send an existing key to a different host.
+    for (const provider of ["homeassistant", "bambu"]) {
+      if (state.stored?.includes(provider)) state.config.integrations[provider] = clone(before[provider]);
+    }
+    resetPrivateInputs(state.stored);
     loadActiveProfileSlots();
     renderAll();
     setDirty();
@@ -1659,8 +1827,22 @@ def safe_repo_path(relative_path):
 
 
 def redact_text(text):
-    text = BEARER_RE.sub(r'\1[redacted]', text)
-    return SECRET_ASSIGN_RE.sub(lambda match: '%s%s[redacted]' % (match.group(1), match.group(2)), text)
+    """Show timing and severity only, including for logs from earlier releases.
+
+    URLs, tracebacks and provider responses can contain arbitrary credentials.
+    Pattern-matching a list of token names is insufficient.
+    """
+    event = re.compile(
+        r'^\[?(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2})'
+        r'(?:[.,]\d{1,6})?[\]\[\s:-]{1,10}(DEBUG|INFO|WARNING|ERROR|CRITICAL)\b'
+    )
+    rows = []
+    for line in text.splitlines():
+        match = event.match(line)
+        if match:
+            rows.append(f'{match[1]} {match[2]}')
+    rows.append('Message details are private. Read the original log on the Pi.')
+    return '\n'.join(rows)
 
 
 def file_status(relative_path):
@@ -1743,9 +1925,43 @@ class ConfigHandler(BaseHTTPRequestHandler):
     allow_restart = False
 
     def log_message(self, fmt, *args):
-        print('%s - %s' % (self.address_string(), fmt % args))
+        # Even a request to a missing path may include a token in its URL.
+        pass
+
+    def send_error(self, code, message=None, explain=None):
+        # BaseHTTPRequestHandler can echo parts of the request line in HTML.
+        self.close_connection = True
+        return json_response(self, code, {'error': 'Request not accepted.'})
+
+    def end_headers(self):
+        self.send_header('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'; "
+                         "base-uri 'none'; object-src 'none'; form-action 'none'")
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('Referrer-Policy', 'no-referrer')
+        self.send_header('Cross-Origin-Resource-Policy', 'same-origin')
+        super().end_headers()
+
+    def allowed(self):
+        # SSH port forwarding can use a different port on the workstation.
+        hosts = self.headers.get_all('Host') or []
+        if len(hosts) != 1:
+            return False
+        match = re.fullmatch(r'(localhost|127\.0\.0\.1|\[::1\])(?::([0-9]{1,5}))?', hosts[0], re.I)
+        if not match or (match[2] and not 1 <= int(match[2]) <= 65535):
+            return False
+        if self.client_address[0] not in ('127.0.0.1', '::1'):
+            return False
+        site = self.headers.get('Sec-Fetch-Site')
+        if site and site not in ('same-origin', 'none'):
+            return False
+        origins = self.headers.get_all('Origin') or []
+        if self.command == 'POST' or origins:
+            return origins == ['http://' + hosts[0]]
+        return True
 
     def do_GET(self):
+        if not self.allowed():
+            return json_response(self, 403, {'error':'Open the local configurator through SSH.'})
         path = urllib.parse.urlparse(self.path).path
         if path in ('/', '/index.html'):
             return text_response(self, 200, 'text/html; charset=utf-8', HTML)
@@ -1754,14 +1970,13 @@ class ConfigHandler(BaseHTTPRequestHandler):
         if path == '/app.js':
             return text_response(self, 200, 'application/javascript; charset=utf-8', JS)
         if path == '/api/config':
-            config = dashboard_config.config_for_public_response(BASE_DIR, DEFAULTS)
-            defaults = dashboard_config.default_config(DEFAULTS)
-            return json_response(self, 200, {
-                'config': config,
-                'defaults': defaults,
-                'meta': metadata(self.allow_restart),
-                'path': dashboard_config.config_path(BASE_DIR)
-            })
+            try:
+                result = _config_payload(_read_settings())
+            except (OSError, TypeError, ValueError):
+                return json_response(self, 500, {'error': 'Cannot read the settings. Check the file on the Pi.'})
+            result.update(defaults=_public_settings(dashboard_config.default_config(DEFAULTS)),
+                          meta=metadata(self.allow_restart))
+            return json_response(self, 200, result)
         if path == '/api/diagnostics':
             return json_response(self, 200, collect_diagnostics())
         if path == '/api/logs':
@@ -1777,9 +1992,17 @@ class ConfigHandler(BaseHTTPRequestHandler):
         return json_response(self, 404, {'error': 'Not found'})
 
     def do_POST(self):
+        if not self.allowed():
+            return json_response(self, 403, {'error':'Use the same local configurator tab.'})
+        if 'Transfer-Encoding' in self.headers or self.headers.get_content_type() != 'application/json':
+            return json_response(self, 415, {'error':'Submit JSON settings.'})
+        try:
+            incoming = self.read_json_body()
+        except (ValueError, OSError):
+            return json_response(self, 400, {'error': 'Check the request format and size.'})
         path = urllib.parse.urlparse(self.path).path
         if path == '/api/config':
-            return self.save_config()
+            return self.save_config(incoming)
         if path == '/api/restart':
             return self.restart_dashboard()
         if path == '/api/debug-bundle':
@@ -1788,24 +2011,30 @@ class ConfigHandler(BaseHTTPRequestHandler):
         return json_response(self, 404, {'error': 'Not found'})
 
     def read_json_body(self):
-        length = int(self.headers.get('Content-Length', '0'))
-        if length > 1024 * 128:
-            raise ValueError('Request body is too large')
-        raw = self.rfile.read(length)
-        if not raw:
-            return {}
-        return json.loads(raw.decode('utf-8'))
+        lengths = self.headers.get_all('Content-Length') or []
+        if len(lengths) != 1 or not lengths[0].isdecimal():
+            raise ValueError('Invalid request length')
+        length = int(lengths[0])
+        if not 0 < length <= 1024 * 128:
+            raise ValueError('Invalid request size')
+        data = json.loads(self.rfile.read(length).decode('utf-8'))
+        if not isinstance(data, dict):
+            raise ValueError('Expected settings')
+        return data
 
-    def save_config(self):
+    def save_config(self, incoming):
         try:
-            incoming = self.read_json_body()
-            saved = dashboard_config.save_config(BASE_DIR, incoming, DEFAULTS)
-            return json_response(self, 200, {
-                'config': saved,
-                'path': dashboard_config.config_path(BASE_DIR)
-            })
-        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            with WRITE:
+                old = _read_settings()
+                if incoming.get('revision') != _revision(old):
+                    return json_response(self, 409, {'error':'Settings changed. Reload and try again.'})
+                new = _merge_private(incoming, old)
+                saved = dashboard_config.save_config(BASE_DIR, new, DEFAULTS)
+            return json_response(self, 200, _config_payload(saved))
+        except InputError as exc:
             return json_response(self, 400, {'error': str(exc)})
+        except (ValueError, OSError, TypeError):
+            return json_response(self, 400, {'error':'Check the settings and file on the Pi.'})
 
     def restart_dashboard(self):
         if not self.allow_restart:
@@ -1827,7 +2056,8 @@ class ConfigHandler(BaseHTTPRequestHandler):
 
 def parse_args():
     parser = argparse.ArgumentParser(description='Run the Waveshare dashboard configurator.')
-    parser.add_argument('--host', default='127.0.0.1', help='Host/interface to bind.')
+    parser.add_argument('--host', default='127.0.0.1', choices=('127.0.0.1','localhost'),
+                        help='Loopback only. Use SSH port forwarding from another computer.')
     parser.add_argument('--port', default=8080, type=int, help='TCP port to listen on.')
     parser.add_argument(
         '--allow-restart',
@@ -1842,7 +2072,7 @@ def main():
     if os.path.isdir(os.path.join(BASE_DIR, '.rollback')) or os.path.isfile(os.path.join(BASE_DIR,'hub.json')):
         raise SystemExit('Open Paperboard and use Device & classic settings for a managed display.')
     ConfigHandler.allow_restart = args.allow_restart
-    server = ThreadingHTTPServer((args.host, args.port), ConfigHandler)
+    server = ThreadingHTTPServer(('127.0.0.1', args.port), ConfigHandler)
     print('Configurator listening on http://%s:%s' % (args.host, args.port))
     print('Editing %s' % dashboard_config.config_path(BASE_DIR))
     try:

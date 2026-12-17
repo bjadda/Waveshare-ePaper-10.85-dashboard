@@ -7,9 +7,8 @@ import os
 import sys
 import time
 import threading
-import requests
 
-from dashboard import board_sources, house_forecast, house_panel, house_readings
+from dashboard import board_sources, house_forecast, house_panel, house_readings, hub_auth
 
 ROOT = Path(__file__).resolve().parent
 RAM = Path(os.environ.get("PAPERBOARD_RAM", "/run/epaper-house"))
@@ -20,14 +19,13 @@ def paired():
 
 class TokenHome:
     def __init__(self, settings):
-        self.url = settings['base_url'].rstrip('/')
-        self.http = requests.Session()
-        self.http.trust_env = False
+        self.url, self.http = hub_auth.home_session(settings['base_url'])
         self.http.headers['Authorization'] = 'Bearer ' + settings['token']
     def get(self,path):
         if not self.url or not self.http.headers['Authorization'].strip().split()[1:]:
             raise ValueError('Missing Home Assistant URL or token')
-        r = self.http.get(self.url+path,timeout=(4,10),allow_redirects=False)
+        endpoint = self.url + hub_auth._api_path(path)
+        r = self.http.get(endpoint,timeout=(4,10),allow_redirects=False)
         if r.status_code == 404:
             return None
         if r.status_code in (401,403):
@@ -44,7 +42,6 @@ def home_client(config):
         helper = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(helper)
         return helper.Home()
-    from dashboard import hub_auth
     if hub_auth.oauth(config):
         return hub_auth.Home(config['integrations']['homeassistant'])
     return TokenHome(config['integrations']['homeassistant'])
