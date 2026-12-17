@@ -85,6 +85,16 @@ def _photo(data):
         raise ValueError('Replace the invalid dashboard picture.') from None
 
 
+def _photo_library(items, dt):
+    """Resolve the opt-in album once per frame using the local calendar date."""
+    library = {p['id']: p for p in items}
+    daily = [p for p in items if p.get('album') is True]
+    if daily:
+        day = (dt.date() - datetime(1970, 1, 1).date()).days
+        library['daily-album'] = daily[day % len(daily)]
+    return library
+
+
 def _style(style):
     _check(isinstance(style, dict))
     for k, hi in [('font', 6), ('body', 6), ('label', 6), ('weight', 900),
@@ -144,7 +154,9 @@ def validate(state):
     state = {k: state[k] for k in allowed if k in state}
     _inspect(state)
     layouts, profiles = state.get('layouts'), state.get('sets')
-    _check(isinstance(layouts, dict) and 1 <= len(layouts) <= 256 and
+    # The editor restores every stock template, even for legacy projects at
+    # the old 256-layout ceiling. Preserve space for all 237 user copies.
+    _check(isinstance(layouts, dict) and 1 <= len(layouts) <= 237 + len(TEMPLATES) and
            isinstance(profiles, list) and 1 <= len(profiles) <= 64,
            'Save at least one dashboard in a profile.')
     _check(all(isinstance(state.get(k, {}), dict) for k in
@@ -169,6 +181,10 @@ def validate(state):
         _check(all(re.fullmatch('[0-9]{1,2}',k) for k in parts))
         appearances[key] = dict(base=_style(sheet.get('base', {})),
                                 parts={i:_style(part) for i,part in parts.items()})
+        if 'independent' in sheet:
+            _check(type(sheet['independent']) is bool)
+            if sheet['independent']:
+                appearances[key]['independent'] = True
     state['appearances'] = appearances
     ids, seen = set(), set()
     state['sets'] = []
@@ -188,6 +204,8 @@ def validate(state):
                all(_id(k) and _number(n, 1, 1440) for k,n in durations.items()),
                'Choose whole minutes from 1 to 1440.')
         clean = _keep(p, ('boards','id','label','durations','order','minutes'))
+        if 'profileStyle' in p:
+            clean['profileStyle'] = _style(p['profileStyle'])
         clean['lastKey'] = p.get('lastKey') if p.get('lastKey') in boards else order[0]
         clean['lastIndex'] = p.get('lastIndex') if _number(p.get('lastIndex'),0,31) else 0
         state['sets'].append(clean)
@@ -228,13 +246,19 @@ def validate(state):
             folders[k].append(_keep(group,('keys','name')))
     state['folders'] = folders
     photos = []
+    ids = set()
     _check(isinstance(state.get('photos', []), list) and len(state.get('photos', [])) <= 100)
     for photo in state.get('photos', []):
         _check(isinstance(photo, dict) and _str(photo.get('id')) and
                re.fullmatch('mine-[a-f0-9]+', photo['id']) and _str(photo.get('name','')))
+        _check(photo['id'] not in ids, 'Duplicate photo identifier.')
+        ids.add(photo['id'])
+        _check(all(type(photo.get(k, False)) is bool for k in ('positive', 'album')),
+               'Check the album and dark mode options for your photos.')
         _photo(photo.get('src'))
         photos.append(dict(id=photo['id'],src=photo['src'],group='Mine',
-                           name=photo.get('name') or 'Picture'))
+                           name=photo.get('name') or 'Picture',
+                           **_keep(photo, ('positive', 'album'))))
     state['photos'] = photos
     defaults = {**_SLEEP_DEFAULTS, **CATALOG['display']}
     d = {**defaults, **state.get('displayAll', {})}
@@ -473,6 +497,7 @@ class _Tile:
         self.t, self.s, self.pref = spec, style, pref
         self.k = spec['kind']
         self.data, self.dt, self.series, self.photos = data, dt, series, photos
+        self.dark = False
         self.w, self.h = width,height
         self.im = Image.new('L', (width,height), 255)
         self.d = ImageDraw.Draw(self.im)
@@ -765,8 +790,22 @@ class _Tile:
                 self.text(self.v(key),pos,(t+b*(.68 if captions or glyph else .50))/h,a/w,
                           min(150,b*(.56 if captions or glyph else .85))/h,align=align,scale=multiplier)
 
+    def photo_image(self, key):
+        """Compensate only the photo for the theme inversion applied after drawing."""
+        photo = self.photos.get(key)
+        if not photo:
+            return None
+        img = _photo(photo['src'])
+        return ImageOps.invert(img) if self.dark and photo.get('positive') else img
+
     def picture(self, key, x, y, w, h):
-        img = _photo(self.photos[key]) if key in self.photos else _art('scene-'+str(key))
+        img = self.photo_image(key)
+        if img is None and key == 'daily-album':
+            self.text('Add photos to Daily album', (x+w/2)/self.w, (y+h/2)/self.h,
+                      .91*w/self.w, .13*h/self.h, 'label')
+            return
+        if img is None:
+            img = _art('scene-'+str(key))
         factor = min(1,self.pref['art']/100)
         pad = min(w*.04,h*.05,16)
         a,b = (w-2*pad)*factor,(h-2*pad)*factor
@@ -1387,6 +1426,11 @@ class _Tile:
 
     def draw(self):
         k,w,h,t = self.k,self.w,self.h,self.text
+        if k in CATALOG.get('editions', {}) and not self.t.get('readout'):
+            from . import ink_scenes
+            scene = ink_scenes.draw(self)
+            if scene is not None:
+                return scene
         if self.t.get('readout'):
             self.render_readings(self.t['readout'])
         elif k in CATALOG['auto'] and self.alt.get('density','saved')!='saved':
@@ -1479,7 +1523,10 @@ def render(state, readings, now=None, start=0, board=None, series=None):
     sheet = state.get('appearances',{}).get(board,{})
     origin = state.get('copies',{}).get(board,{}).get('origin',board)
     base = {**THEMES.get(origin,THEMES['studio']), **sheet.get('base',{})}
-    photos = {p['id']:p['src'] for p in state.get('photos',[])}
+    if not sheet.get('independent'):
+        owner = next((p for p in state.get('sets', []) if board in p['boards']), {})
+        base.update(owner.get('profileStyle', {}))
+    photos = _photo_library(state.get('photos', []), dt)
     fields = {**readings, **{k:dict(value=v,state='live') for k,v in _clock(dt).items()}}
     canvas = Image.new('L',(WIDTH,HEIGHT),0 if (base['mode'] if mode=='theme' else mode)=='night' else 255)
     styles = []
@@ -1491,7 +1538,9 @@ def render(state, readings, now=None, start=0, board=None, series=None):
         w,h = _px(tile['x']+tile['w'])-x,tile['h']*60
         padding = 7 if style['border']=='double' else 0 if style['border']=='none' else 4
         off = round(min(min(w,h)*.105,style['inset']+padding))
-        ink = _Tile(tile,style,pref,fields,dt,series or {},photos,w-2*off,h-2*off).draw()
+        painter = _Tile(tile,style,pref,fields,dt,series or {},photos,w-2*off,h-2*off)
+        painter.dark = dark
+        ink = painter.draw()
         image = _frame(ink,style,w,h)
         if dark:
             image = ImageOps.invert(image)

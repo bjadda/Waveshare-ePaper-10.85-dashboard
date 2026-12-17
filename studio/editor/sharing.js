@@ -44,11 +44,13 @@ function shareProject(project){
   out.layouts[k]=project.layouts[key].map(tile);
   out.copies[k]={origin,label:'Dashboard '+(i+1)};
   out.appearances[k]={base:style(appearance.base),parts:{}};
+  if(appearance.independent)out.appearances[k].independent=true;
   for(const [index,s] of Object.entries(appearance.parts||{})){
    if(/^\d{1,2}$/.test(index))out.appearances[k].parts[index]=style(s);
   }
  });
  out.sets.push({id:out.activeSet,label:'Shared profile',minutes:5,boards,order:p.order.map(k=>boards[p.boards.indexOf(k)]),durations:{}});
+ if(p.profileStyle)out.sets[0].profileStyle=style(p.profileStyle);
  return out
 }
 function addSharedProfile(project,shared){

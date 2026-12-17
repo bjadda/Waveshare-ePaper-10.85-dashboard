@@ -6,7 +6,7 @@ import json
 import re
 import time
 
-from dashboard import hub_auth, hub_git, hub_sources, hub_trial, ink_render, house_forecast, panel_sleep
+from dashboard import hub_auth, hub_camera, hub_git, hub_sources, hub_trial, ink_render, house_forecast, news, panel_sleep
 from dashboard.access import atomic
 
 def digest(data):
@@ -30,7 +30,7 @@ def save(root, doc):
 
 def signature(config, doc):
     return digest([config[k] for k in ('house', 'location', 'integrations', 'sources', 'widgets')]
-                  + [doc['bindings'], doc['direct']])
+                  + [doc['bindings'], doc['direct'], doc.get('news')])
 
 
 def fresh(cache, expected):
@@ -63,6 +63,9 @@ def collect(config, doc, samples, previous):
                                previous=fresh(previous, key))
     if failed:
         result['providers']['github'] = dict(state='reconnect', count=0, ts=0)
+    # Subscription URLs stay outside the portable project. Only the display
+    # collector schedules network reads. Rendering and previews use snapshots.
+    result['series'].update(news.cache.sample(doc.get('news', news.DEFAULT), int(time.time())))
     result['signature'] = key
     return result
 
@@ -89,6 +92,7 @@ def update_project(doc, raw):
 def view(app, config, doc):
     links = config['integrations']
     ha, gh = links['homeassistant'], links['github']
+    live = readings(app, config, doc)
     return dict(revision=app.revision(config), version=digest(doc), project=doc['project'],
                 trialAt=doc.get('trialAt', 0),
                 bindings=doc['bindings'], enabled=doc['enabled'], started=doc['started'],
@@ -99,14 +103,20 @@ def view(app, config, doc):
                             enabled=config['widgets']['github'], app=hub_git.enabled(), oauth=hub_git.oauth(config)),
                 labels=config['house']['labels'], location=config['location'],
                 direct=doc['direct'] or config['widgets']['bambu'],
-                readings=readings(app, config, doc))
+                news=dict(**doc.get('news', news.DEFAULT), **live['series']['newsStatus'],
+                          count=len(live['series']['news'])),
+                readings=live)
 
 
 def readings(app, config, doc):
     data = fresh(app.paperboard.cached('hub-live.json'), signature(config, doc))
+    status = 'pending' if doc.get('news', {}).get('feeds') else 'disconnected'
+    series = data.get('series', {})
     # Use the panel clock, even when the last sensor sample was delayed.
     local = time.localtime(time.time())
     return dict(ts=data['ts'], fields=data['fields'], providers=data['providers'],
+                series=dict(news=series.get('news', []),
+                            newsStatus=series.get('newsStatus', dict(state=status, ts=0))),
                 panelTime=time.strftime('%H:%M', local), panelZone=time.strftime('%Z', local),
                 frame=app.paperboard.cached('last.json'))
 
@@ -218,6 +228,15 @@ def post(app, handler, route, req):
             app.RENDER.release()
     if req.get('revision') != app.revision(old) or req.get('version') != original:
         return conflict()
+    if action in ('cameras', 'camera'):
+        status, payload, mime = hub_camera.request(app, handler, old, action, req)
+        # A still may take seconds. Reject it if the user signed out or the
+        # connection changed while the request was in flight.
+        if not handler.trusted():
+            return handler.response(401, dict(error='Sign in first.'))
+        if app.revision(app.config()) != req['revision'] or digest(load(app.DATA)) != original:
+            return conflict()
+        return handler.response(status, payload, mime)
     if action=='location':
         try:
             coords=app.paperboard.home_client(old).get('/api/config')
@@ -239,6 +258,12 @@ def post(app, handler, route, req):
             updated = _connection(app, old, doc, req)
         finally:
             app.CHECK.release()
+    elif action == 'news':
+        subscription = news.validate(req.get('feeds'), req.get('topic', ''))
+        if subscription['feeds']:
+            doc['news'] = subscription
+        else:
+            doc.pop('news', None)
     elif action == 'bindings':
         doc['bindings'] = hub_sources.validate(req['bindings'])
         labels = req.get('labels', {})
@@ -276,7 +301,7 @@ def post(app, handler, route, req):
         if updated != old:
             save_settings(updated)
             app.restart()
-        elif action in ('bindings','connect'):
+        elif action in ('bindings','connect','news'):
             app.CONTROL.mkdir(parents=True,exist_ok=True)
             (app.CONTROL / 'hub-refresh.request').touch()
         updated=app.config()

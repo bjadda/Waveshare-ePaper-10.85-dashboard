@@ -67,6 +67,68 @@
     "start": "22:00",
     "values": 100
   },
+  "editions": {
+    "build-harbor": {
+      "description": "GitHub pull requests and build status at a working port. Connect one repository.",
+      "fields": [
+        "repo",
+        "build",
+        "prs",
+        "reviews",
+        "issues",
+        "branch"
+      ],
+      "label": "Build Harbor",
+      "styleName": "Shipyard",
+      "tip": "Check the build at the lock and review load on the water. Use more width for the repository name."
+    },
+    "living-grove": {
+      "description": "A canopy for your rooms, indoor carbon dioxide and humidity. Map your room sensors.",
+      "fields": [
+        "co2",
+        "indoorRH",
+        "living",
+        "bedroom",
+        "workshop",
+        "outside"
+      ],
+      "label": "Living Grove",
+      "styleName": "Herbarium",
+      "tip": "Keep the botanical scene wide to leave space for the room readings. The canopy changes with indoor CO₂."
+    },
+    "paper-post": {
+      "description": "A lead story, two more headlines and a scan-to-read link. Connect RSS or Atom in News.",
+      "fields": [],
+      "label": "Paperboard Post",
+      "styleName": "Letterpress",
+      "tip": "A serif headline sets the reading order. Use the full width to keep the article code scannable."
+    },
+    "postmark": {
+      "description": "A dated postcard with a daily picture. Choose photos for the album or keep the mountain view.",
+      "fields": [
+        "date",
+        "weekday",
+        "time"
+      ],
+      "label": "Postmark",
+      "styleName": "Airmail",
+      "tip": "Crop your photo around a single subject. Postage marks and the date fill the margin."
+    },
+    "print-quest": {
+      "description": "Two workshop robots travel as your printers progress. Link Bambu Lab or Home Assistant.",
+      "fields": [
+        "p1pct",
+        "p1status",
+        "p1left",
+        "p2pct",
+        "p2status",
+        "p2left"
+      ],
+      "label": "Print Quest",
+      "styleName": "Checkpoint",
+      "tip": "Use a wide tile for the full route. Progress changes the scene on the next panel update."
+    }
+  },
   "labels": {
     "backup": [
       "Backup mirror",
@@ -1258,6 +1320,15 @@
         "y": 3
       }
     ],
+    "build-harbor": [
+      {
+        "h": 8,
+        "kind": "build-harbor",
+        "w": 24,
+        "x": 0,
+        "y": 0
+      }
+    ],
     "code-desk": [
       {
         "h": 8,
@@ -1678,6 +1749,15 @@
         "y": 0
       }
     ],
+    "living-grove": [
+      {
+        "h": 8,
+        "kind": "living-grove",
+        "w": 24,
+        "x": 0,
+        "y": 0
+      }
+    ],
     "meter-watch": [
       {
         "h": 8,
@@ -1741,6 +1821,15 @@
         "y": 3
       }
     ],
+    "paper-post": [
+      {
+        "h": 8,
+        "kind": "paper-post",
+        "w": 24,
+        "x": 0,
+        "y": 0
+      }
+    ],
     "pipeline": [
       {
         "h": 8,
@@ -1764,6 +1853,15 @@
         "y": 5
       }
     ],
+    "postmark": [
+      {
+        "h": 8,
+        "kind": "postmark",
+        "w": 24,
+        "x": 0,
+        "y": 0
+      }
+    ],
     "print-bench": [
       {
         "h": 2,
@@ -1785,6 +1883,15 @@
         "w": 12,
         "x": 12,
         "y": 2
+      }
+    ],
+    "print-quest": [
+      {
+        "h": 8,
+        "kind": "print-quest",
+        "w": 24,
+        "x": 0,
+        "y": 0
       }
     ],
     "village": [
@@ -1829,6 +1936,25 @@
       "scale": 100,
       "stroke": 3,
       "vertical": "solid",
+      "weight": 600
+    },
+    "build-harbor": {
+      "body": 4,
+      "border": "none",
+      "caps": false,
+      "font": 4,
+      "headers": "plain",
+      "horizontal": "wave",
+      "icons": "auto",
+      "inset": 3,
+      "internal": "solid",
+      "label": 0,
+      "mode": "paper",
+      "preset": "build-harbor",
+      "progress": "line",
+      "scale": 100,
+      "stroke": 2,
+      "vertical": "ticks",
       "weight": 600
     },
     "code-desk": {
@@ -2040,6 +2166,25 @@
       "vertical": "none",
       "weight": 700
     },
+    "living-grove": {
+      "body": 0,
+      "border": "none",
+      "caps": false,
+      "font": 3,
+      "headers": "plain",
+      "horizontal": "branch",
+      "icons": "auto",
+      "inset": 3,
+      "internal": "dots",
+      "label": 1,
+      "mode": "paper",
+      "preset": "living-grove",
+      "progress": "blocks",
+      "scale": 100,
+      "stroke": 2,
+      "vertical": "none",
+      "weight": 600
+    },
     "meter-watch": {
       "body": 0,
       "border": "none",
@@ -2116,6 +2261,25 @@
       "vertical": "stars",
       "weight": 700
     },
+    "paper-post": {
+      "body": 1,
+      "border": "none",
+      "caps": false,
+      "font": 1,
+      "headers": "plain",
+      "horizontal": "double",
+      "icons": "auto",
+      "inset": 3,
+      "internal": "double",
+      "label": 4,
+      "mode": "paper",
+      "preset": "paper-post",
+      "progress": "blocks",
+      "scale": 100,
+      "stroke": 2,
+      "vertical": "solid",
+      "weight": 700
+    },
     "pipeline": {
       "body": 4,
       "border": "none",
@@ -2152,6 +2316,44 @@
       "scale": 106,
       "stroke": 4,
       "vertical": "solid",
+      "weight": 700
+    },
+    "postmark": {
+      "body": 1,
+      "border": "double",
+      "caps": false,
+      "font": 1,
+      "headers": "plain",
+      "horizontal": "wave",
+      "icons": "auto",
+      "inset": 3,
+      "internal": "dots",
+      "label": 4,
+      "mode": "paper",
+      "preset": "postmark",
+      "progress": "blocks",
+      "scale": 100,
+      "stroke": 2,
+      "vertical": "dash",
+      "weight": 600
+    },
+    "print-quest": {
+      "body": 4,
+      "border": "none",
+      "caps": true,
+      "font": 4,
+      "headers": "plain",
+      "horizontal": "ticks",
+      "icons": "auto",
+      "inset": 0,
+      "internal": "dash",
+      "label": 4,
+      "mode": "paper",
+      "preset": "print-quest",
+      "progress": "blocks",
+      "scale": 100,
+      "stroke": 3,
+      "vertical": "double",
       "weight": 700
     },
     "relay": {
@@ -2285,6 +2487,13 @@
       "icon": "battery",
       "label": "Battery & range",
       "w": 13
+    },
+    "build-harbor": {
+      "group": "Stories",
+      "h": 7,
+      "icon": "branch",
+      "label": "Build Harbor",
+      "w": 16
     },
     "calendar-month": {
       "group": "Dynamic",
@@ -2517,6 +2726,13 @@
       "label": "Local clock",
       "w": 5
     },
+    "living-grove": {
+      "group": "Stories",
+      "h": 7,
+      "icon": "leaf",
+      "label": "Living Grove",
+      "w": 16
+    },
     "lounge": {
       "group": "Interiors",
       "h": 8,
@@ -2572,6 +2788,13 @@
       "label": "Progress orbits",
       "w": 14
     },
+    "paper-post": {
+      "group": "News & photos",
+      "h": 7,
+      "icon": "globe",
+      "label": "Paperboard Post",
+      "w": 18
+    },
     "picture": {
       "h": 4,
       "icon": "camera",
@@ -2599,6 +2822,13 @@
       "label": "Power per plug",
       "w": 8
     },
+    "postmark": {
+      "group": "News & photos",
+      "h": 7,
+      "icon": "camera",
+      "label": "Postmark",
+      "w": 18
+    },
     "prices": {
       "group": "Power & home",
       "h": 8,
@@ -2612,6 +2842,13 @@
       "icon": "printer",
       "label": "Printer comparison",
       "w": 7
+    },
+    "print-quest": {
+      "group": "Stories",
+      "h": 7,
+      "icon": "printer",
+      "label": "Print Quest",
+      "w": 16
     },
     "print-status": {
       "group": "Workshop",

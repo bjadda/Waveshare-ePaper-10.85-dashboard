@@ -1,0 +1,84 @@
+#photoStudio{width:min(910px,95vw);max-width:none;max-height:94vh;max-height:94dvh;padding:0;border-radius:19px;overflow:hidden}
+#photoStudio[open]{display:flex;flex-direction:column}
+#photoStudio [hidden]{display:none!important}
+#photoStudio header,#photoStudio footer,#photoStudio .phSources,#photoStudio .phListHead,#phCaption{display:flex;align-items:center;gap:10px}
+#photoStudio header,#photoStudio footer{background:white;flex-shrink:0;padding:15px 23px;justify-content:space-between}
+#photoStudio header{border-bottom:1px solid var(--line)}
+#photoStudio header>div{display:block;width:auto;height:auto;margin:0}
+#photoStudio h2{font-size:25px;letter-spacing:-.02em;line-height:1.1;margin:3px 0 0}
+#photoStudio header small{color:var(--teal);font-weight:700;letter-spacing:.1em;font-size:11px}
+#photoStudio svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#photoStudio button{min-height:40px}
+#photoStudio button.primary{background:var(--teal);color:white}
+#photoStudio button:disabled{opacity:.48;cursor:default}
+#phClose{font-size:29px;font-weight:400}
+#photoStudio .phBody{padding:18px 23px;overflow:auto;overscroll-behavior:contain;min-height:0}
+#photoStudio .phSources{margin-bottom:15px;flex-wrap:wrap}
+#phHome[aria-expanded=true]{background:var(--mint);border-color:var(--teal);color:var(--teal)}
+#phHomeBar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;background:var(--mint);padding:13px;border:1px solid #b3d6c9;border-radius:11px;margin-bottom:15px}
+#photoStudio #phHomeStatus{grid-column:1/-1;margin:0;font-size:15px;color:var(--ink)}
+#phHomeList{width:100%;max-width:100%;text-overflow:ellipsis;font-size:16px}
+#phHomeRetry{grid-column:1/-1;justify-self:start}
+#photoStudio .phSources span,#photoStudio .phListHead span,#photoStudio p{font-size:14px;color:var(--sub)}
+#photoStudio .phGrid{display:grid;align-items:stretch;min-width:0}
+#photoStudio.phReady .phGrid{grid-template-columns:minmax(0,1fr) 262px;gap:22px}
+#phStage{min-height:242px;padding:16px 16px 37px;display:grid;position:relative;place-items:center;min-width:0;border-radius:14px;background:#1c3533;color:#f7faf7;overflow:hidden}
+#phStage.phDrop{outline:3px dashed var(--orb);outline-offset:-5px}
+#photoStudio:not(.phReady) #phStage{padding-bottom:18px;background:#f2f6f3;border:1px dashed #8daa9f;color:var(--teal)}
+#phEmpty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px}
+#phEmpty strong{font-size:20px;color:var(--ink)}
+#phEmpty span{font-size:15px;color:var(--sub);max-width:39ch}
+#phEmpty svg{width:225px;height:auto;max-width:80%;margin-bottom:5px}
+#phPreview{display:block;width:auto;height:auto;max-width:100%;max-height:min(380px,46vh);border-radius:2px;box-shadow:0 6px 20px #0b171847}
+#phPreview:focus-visible{outline:3px solid #7ee3c8;outline-offset:3px}
+#phCaption{justify-content:space-between;font-size:13px;font-weight:500;position:absolute;bottom:10px;left:14px;right:14px}
+#phOptions,#phAdjust,#photoStudio .phField{display:grid;align-content:center;align-items:stretch;min-width:0}
+#phOptions,#phAdjust{gap:12px}
+#photoStudio .phField{font-size:15px;font-weight:600;gap:5px}
+#photoStudio .phField span{display:flex;justify-content:space-between}
+#photoStudio output{color:var(--teal);font-variant-numeric:tabular-nums}
+#photoStudio .phField input,#photoStudio select{width:100%;max-width:100%;font-weight:500;margin:0;accent-color:var(--teal)}
+#photoStudio input[type=range]{min-height:23px;height:23px;padding:0;cursor:pointer}
+#photoStudio .phOption{margin:0;display:flex;align-items:center;justify-content:flex-start;gap:9px;font-size:15px;cursor:pointer}
+#photoStudio input[type=checkbox]{width:18px;height:18px;margin:0;accent-color:var(--teal)}
+#phMine{margin-top:18px}
+#photoStudio .phListHead{justify-content:space-between;flex-wrap:wrap}
+#phList{display:flex;gap:9px;overflow:auto;padding:7px 0}
+#phList button{border:1px solid var(--line);padding:5px;display:grid;gap:4px;flex:0 0 114px;position:relative;overflow:hidden}
+#phList button[aria-pressed=true]{border-color:var(--teal);box-shadow:0 0 0 1px inset var(--teal);background:var(--mint)}
+#phList img{width:100%;height:64px;object-fit:contain;border-radius:4px;background:white}
+#phList span{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:101px}
+#phList small{position:absolute;top:6px;left:6px;padding:2px 5px;border-radius:5px;background:var(--teal);color:white;font-size:11px}
+#photoStudio p{margin:3px 0 0}
+#photoStudio .phNotice{padding:12px 15px;border-radius:9px;background:#ffede1;color:#823117;margin-top:13px;font-size:16px}
+#photoStudio footer{justify-content:flex-end;border-top:1px solid var(--line);margin:0}
+#phReset{margin-right:auto;color:var(--teal)}
+@media(max-width:700px){
+ #photoStudio{width:97vw;max-height:96dvh;border-radius:15px}
+ #photoStudio header,#photoStudio footer{padding:11px 14px;gap:6px}
+ #photoStudio h2{font-size:21px}
+ #photoStudio .phBody{padding:13px 14px}
+ #photoStudio .phSources{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+ #phHome{grid-column:1/-1}
+ #phHomeBar{grid-template-columns:minmax(0,1fr);gap:8px;margin-bottom:10px}
+ #photoStudio .phSources span{grid-column:1/-1;font-size:13px}
+ #photoStudio button{font-size:15px;padding:7px 9px}
+ #photoStudio #phClose{font-size:26px}
+ #photoStudio.phReady .phGrid{grid-template-columns:minmax(0,1fr);gap:13px}
+ #phStage{min-height:160px;padding:10px 10px 33px}
+ #phPreview{max-height:28dvh}
+ #phOptions,#phAdjust{gap:10px}
+ #photoStudio .phField{grid-template-columns:87px minmax(0,1fr);gap:10px;align-items:center}
+ #photoStudio .phField span{font-size:14px;display:grid;line-height:1.12}
+ #photoStudio .phField input,#photoStudio select{font-size:16px}
+ #photoStudio .phOption{min-height:28px}
+ #photoStudio .phListHead{gap:4px}
+ #phCaption{font-size:12px;bottom:8px}
+ #phList button{padding:5px}
+}
+@media(max-width:365px){
+ #photoStudio footer button{font-size:14px;padding:6px}
+ #photoStudio .phSources button{font-size:14px;padding:7px}
+ #photoStudio .phSources svg{display:none}
+ #phReset{max-width:61px}
+}

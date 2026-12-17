@@ -1630,10 +1630,10 @@ const READ_GROUPS={
  agenda:['Calendar','date event next later weekday month week dayCount year']
 };
 const READ_HOME={
- sky:'sky-clock clock digital live-clock night day-progress fjord',
- weather:'weather forecast',rooms:'house room rooms air sensor grove temperature-gap',
+ sky:'sky-clock clock digital live-clock night day-progress fjord postmark paper-post',
+ weather:'weather forecast',rooms:'house room rooms air sensor grove living-grove temperature-gap',
  energy:'grid grid-dial energy prices',ev:'ev battery range car departure charge-ring orbit',
- p1:'printer1 print-duo print-status',p2:'printer2',lab:'lab services',dev:'github codex',agenda:'calendar-month date next-event agenda'
+ p1:'printer1 print-duo print-status print-quest',p2:'printer2',lab:'lab services',dev:'github codex build-harbor',agenda:'calendar-month date next-event agenda'
 };
 const READ_SPECIAL={
  'print-status':'p1pct p2pct p1left p2left p1bed p2bed','print-duo':'p1pct p2pct p1layer p2layer p1left p2left',
@@ -3172,10 +3172,19 @@ const THEMES=[
  ['folio','Folio',{font:1,label:3,body:1,caps:true,icons:'off',weight:600,progress:'line',horizontal:'none',vertical:'none',internal:'double',border:'double',stroke:2,inset:6},'energy-window','A household ledger','A serif value paired with a condensed heading separates the total from its unit. Nested frames keep charts contained.','Place current usage on the left and prices on the right. Give the chart twice the width of the total to avoid crowding the hour labels.'],
  ['terminal','Terminal',{font:4,label:4,body:0,weight:700,mode:'alternate',horizontal:'none',vertical:'none',internal:'dashdot',progress:'capsule',inset:5},'code-desk','Activity and limits','Alternating ink and paper separates activity from capacity. The monospaced counts stand out beside the lighter supporting text.','Use the wider column for repository names and commit messages. Place usage limits in the dark column beside them.']
 ].map(([id,name,props,example,tag,why,tip])=>({id,name,style:{...BASE,...props,preset:id},example,tag,why,tip}));
+for(const [id,spec] of Object.entries(D.editions||{})){
+ THEMES.push({id,name:spec.styleName,style:spec.style,example:id,tag:spec.label,why:spec.description,tip:spec.tip});
+ if(spec.fields.length)READ_SPECIAL[id]=spec.fields.join(' ')
+}
 const getTheme=id=>THEMES.find(t=>t.id===id)||THEMES[0];
 state.appearances=state.appearances||{};
 state.favourites=(state.favourites||[]).filter(a=>a&&typeof a.name==='string'&&a.style);
-function sheet(key=current){return state.appearances[key]||{base:{...getTheme(key).style},parts:{}}}
+function sheet(key=current){
+ const saved=state.appearances[key]||{base:{...getTheme(key).style},parts:{}};
+ const style=state.sets?.find(p=>p.boards.includes(key))?.profileStyle;
+ if(style&&!saved.independent)saved.base=clone(style);
+ return saved
+}
 function partStyle(sh,i){return {...BASE,...sh.base,...sh.parts?.[i]}}
 const styleFont=(n,w,size)=>w+' '+size+'px "'+FAMILIES[n]+'",Barlow,sans-serif';
 const readyFonts=Promise.all(FAMILIES.flatMap(n=>[400,600,700].map(w=>document.fonts.load(styleFont(FAMILIES.indexOf(n),w,22),'ÆØÅ 18:05'))));
@@ -3591,18 +3600,20 @@ async function compose(list,sh=sheet(),opt={}){
   const family=t.keepTile?'auto':pref.content?.family||'auto';
   s.family=family;
   if(family==='none')s.icons='off';
-  const sideImage=t.pairAsset?await getArt({kind:'picture',asset:t.pairAsset}):null;
+  const sideImage=t.pairAsset?await getArt({kind:'picture',asset:t.pairAsset},darkTile(s,i),dt):null;
   const alt=(t.kind==='printer1'&&d.print1===100)||(t.kind==='printer2'&&d.print2!==100);
   const base=(alt?'alt-':'')+t.kind+':'+t.w+':'+t.h;
   const id=(t.title||t.icon&&t.icon!=='none')&&Object.hasOwn(D.images,base+'!')?base+'!':base;
   const x=xpx(t.x),y=t.y*60,w=xpx(t.x+t.w)-x,h=t.h*60;
-  const art=artKinds.includes(t.kind),img=art?await getArt(t):!Object.hasOwn(galleryDraw,t.kind)&&D.images[id]?await loadImage(id):null;
+  const art=artKinds.includes(t.kind),img=art?await getArt(t,darkTile(s,i),dt):!Object.hasOwn(galleryDraw,t.kind)&&D.images[id]?await loadImage(id):null;
+  const edition=Object.hasOwn(D.editions||{},t.kind)?await editionPreview(t,darkTile(s,i),dt):null;
   c.save();c.translate(x,y);c.beginPath();c.rect(0,0,w,h);c.clip();
   c.fillStyle='#fff';c.fillRect(0,0,w,h);
   const off=Math.min(Math.min(w,h)*.105,s.inset+(s.border==='double'?7:s.border==='none'?0:4));
   c.save();
   c.translate(off,off);c.scale((w-2*off)/w,(h-2*off)/h);
   if(validReadout(t.readout))pairedReadings(c,w,h,t,s,d,at,sideImage);
+  else if(edition)drawEditionPreview(c,w,h,edition);
   else if(Object.hasOwn(galleryDraw,t.kind))galleryDraw[t.kind](c,w,h,t,s,d,at);
   else if(t.kind==='sky-clock')drawSkyClock(c,w,h,t,s,d,at);
   else if(movingWidgets.includes(t.kind))drawLiving(c,w,h,t,s,d,at);
@@ -3723,11 +3734,12 @@ function go(k,tick=false){
  if(!tick)stop();
  current=k;examplesCache.clear();index=Math.max(0,Math.min(tiles().length-1,originOf(k)==='at-home'?4:0));if(!tick)save();render()
 }
-const snapshot=()=>({current,index,items:clone(tiles()),styles:clone(state.appearances)});
+const snapshot=()=>({current,index,items:clone(tiles()),styles:clone(state.appearances),profileStyle:clone(activeProfile()?.profileStyle||null)});
 function travel(from,to){
  if(!from.length)return;
  const p=from.pop(),f=state.layouts[p.current];
- to.push({current:p.current,index:Math.min(f.length-1,current===p.current?index:p.index),items:clone(f),styles:clone(state.appearances)});
+ to.push({...snapshot(),current:p.current,index:Math.min(f.length-1,current===p.current?index:p.index),items:clone(f)});
+ if(p.profileStyle)activeProfile().profileStyle=p.profileStyle;else delete activeProfile().profileStyle;
  current=p.current;state.layouts[current]=p.items;index=p.index;state.appearances=p.styles;
  examplesCache.clear();save();render();refreshRail()
 }
@@ -3876,9 +3888,10 @@ const artCache=new Map();
 state.photos=(Array.isArray(state.photos)?state.photos:[]).filter(p=>p&&/^mine-[\da-f]+$/.test(p.id)&&typeof p.name==='string'&&typeof p.src==='string'&&p.src.startsWith(dataPng));
 state.names=(Array.isArray(state.names)?state.names:[]).filter(n=>typeof n==='string'&&n.length>0&&n.length<=40);
 for(const a of SCENES)a.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="600" viewBox="0 0 360 200">'+a.svg+'</svg>');
-const sceneFor=id=>[...SCENES,...state.photos].find(a=>a.id===id);
-function getArt(t){
+const sceneFor=id=>photoChoices().find(a=>a.id===id);
+function getArt(t,dark=false,date=new Date()){
  if(t.kind!=='picture')return null;
+ if(t.asset==='daily-album'||t.asset?.startsWith('mine-'))return getPhotoArt(t,dark,date);
  const a=sceneFor(t.asset);if(!a)return null;
  if(!artCache.has(a.id))artCache.set(a.id,getImage(a.src).catch(()=>null));
  return artCache.get(a.id)
@@ -3948,7 +3961,7 @@ $('include').onclick=()=>{
 const caseSort=x=>x.toLocaleLowerCase();
 const dataGroups=(obj,cb)=>Object.entries(obj).flatMap(([group,list])=>list.map(key=>cb(key,group)));
 function libraryItems(){
- if(panel==='picture')return [...SCENES,...state.photos].map(a=>({group:a.group,label:a.name,key:a.id,src:a.src,user:a.group==='Mine',tile:{kind:'picture',asset:a.id}}));
+ if(panel==='picture')return photoChoices().map(a=>({group:a.group,label:a.name,key:a.id,src:a.src,user:a.id.startsWith('mine-'),tile:{kind:'picture',asset:a.id}}));
  if(panel==='icon'){
   const opt=$('placement').value==='apply'?[{group:'',label:'Default',key:'auto'},{group:'',label:'None',key:'none'}]:[];
   return [...opt,...dataGroups(ICON_GROUPS,(key,group)=>({group,key,label:prettyAsset(key),tile:{kind:'symbol',icon:key}}))]
@@ -4170,11 +4183,13 @@ $('gallery').onclick=e=>{
    if(Object.values(state.layouts).some(list=>list.some(t=>t.asset===item.key||t.readout?.picture===item.key)))return toast('This picture is still used by a dashboard.');
    if(state.examples.some(a=>a.tile.asset===item.key||a.tile.readout?.picture===item.key))return toast('This picture is still used by a saved example.');
    if([...history,...future].some(h=>h.items.some(t=>t.asset===item.key||t.readout?.picture===item.key)))return toast('Undo still uses this picture. Reopen the draft first.');
-   state.photos=state.photos.filter(o=>o.id!==item.key);artCache.delete(item.key)
+   state.photos=state.photos.filter(o=>o.id!==item.key);artCache.delete(item.key);artCache.delete('negative:'+item.key)
   }else if(panel==='example')state.examples=state.examples.filter(a=>a.key!==item.key);
   else state.names=state.names.filter(n=>n!==item.key);
   for(const c of collections())c.keys=c.keys.filter(k=>k!==item.key);
-  save();populate();return
+  save();populate();
+  if(panel==='picture'){examplesCache.clear();withLibrary(render)}
+  return
  }
  const b=e.target.closest('[data-card]');if(!b||suppress)return;
  const a=items[+b.dataset.card];applyChoice(a,placement(a,index))
@@ -4232,41 +4247,7 @@ function dropItem(e){
  if(e.type==='pointerup'&&d.active&&d.result)applyChoice(d.a,d.result)
 }
 for(const ev of ['pointerup','pointercancel','lostpointercapture'])$('gallery').addEventListener(ev,dropItem);
-$('upload').onclick=()=>$('photo').click();
-$('photo').onchange=async e=>{
- const file=e.target.files[0];if(!file)return;
- e.target.value='';
- if(!['image/jpeg','image/png','image/webp','image/avif'].includes(file.type)||file.size>20*1024*1024)return toast('Choose a JPEG, PNG, WebP or AVIF up to 20 MB.');
- const url=URL.createObjectURL(file);
- try{
-  const img=await getImage(url);
-  const ratio=Math.min(1,1080/img.naturalWidth,640/img.naturalHeight);
-  const c=document.createElement('canvas');
-  const w=c.width=Math.max(1,Math.round(img.naturalWidth*ratio)),h=c.height=Math.max(1,Math.round(img.naturalHeight*ratio));
-  const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,w,h);ctx.imageSmoothingQuality='high';ctx.drawImage(img,0,0,w,h);
-  const im=ctx.getImageData(0,0,w,h),data=im.data;
-  // Floyd-Steinberg error diffusion, preserving the e-paper's two available tones.
-  const level=new Float32Array(w*h);
-  for(let i=0,j=0;i<w*h;i++,j+=4)level[i]=data[j]*.299+data[j+1]*.587+data[j+2]*.114;
-  for(let i=0;i<w*h;i++){
-   const x=i%w,v=level[i]>127?255:0,err=(level[i]-v)/16;
-   data[i*4]=data[i*4+1]=data[i*4+2]=v;
-   if(x<w-1)level[i+1]+=err*7;
-   if(i+w<w*h){if(x>0)level[i+w-1]+=err*3;level[i+w]+=err*5;if(x<w-1)level[i+w+1]+=err}
-  }
-  ctx.putImageData(im,0,0);
-  const src=c.toDataURL(),id='mine-'+crypto.getRandomValues(new Uint32Array(2)).reduce((s,v)=>s+v.toString(16),'');
-  if(state.photos.some(p=>p.src===src))toast('This picture is already in Mine.');
-  else{
-   const photo={id,src,name:file.name.replace(/\.[^.]+$/,'').slice(0,40)||'My picture',group:'Mine'};
-   const next=[photo,...state.photos];
-   if(JSON.stringify(next).length>2100000)return toast('Picture storage is full. Remove an unused picture first.');
-   state.photos=next;save()
-  }
-  if(panel==='picture'){category=previousCategory.picture='Mine';$('search').value='';populate()}
- }catch{toast('This picture could not be read. Try a different file.')}
- finally{URL.revokeObjectURL(url)}
-};
+registerPhotos();
 
 // Save a reusable tile without capturing the position or size of the original.
 state.examples=Array.isArray(state.examples)?state.examples.filter(a=>a&&a.tile&&valid([{...a.tile,x:0,y:0,w:8,h:4}])&&typeof a.label==='string'&&a.group==='Mine'):[];
@@ -4612,8 +4593,10 @@ async function refreshRail(){
  if(version!==railVersion)return;
  keys.forEach((k,i)=>{if(k!==current)setProfilePreview(k,frames[i])})
 }
-function setAppearance(updates){
+function setAppearance(updates,profileStyle=undefined){
  storeHistory();
+ if(profileStyle===null)delete activeProfile().profileStyle;
+ else if(profileStyle)activeProfile().profileStyle=clone(profileStyle);
  for(const [k,page] of Object.entries(updates))state.appearances[k]=clone(page);
  examplesCache.clear();save();render();refreshRail()
 }
@@ -4657,7 +4640,7 @@ let stTab='themes',stIndex=0,stDraft,stBefore=false,stToken=0,stThumbToken=0,stE
 const values=(s,defaults=BASE)=>Object.fromEntries(Object.keys(defaults).map(k=>[k,s[k]??defaults[k]]));
 const styleEqual=(a,b)=>JSON.stringify(values(a))===JSON.stringify(values(b));
 const stScope=()=>$('stScope').value;
-const sampleStyle=()=>stScope()==='part'?partStyle(sheet(),stIndex):{...sheet().base};
+const sampleStyle=()=>stScope()==='part'?partStyle(sheet(),stIndex):{...(stScope()==='linked'&&activeProfile().profileStyle||sheet().base)};
 const stEntry=()=>activePreset(stDraft);
 function partAppliedText(){
  const targets=stTargets();
@@ -4665,7 +4648,11 @@ function partAppliedText(){
  return styleName(stDraft)+' applied to '+(targets.length===1?pname(targets[0]):targets.length+' dashboards')
 }
 function stPage(style,k=current){
- if(stScope()!=='part')return {base:{...style},parts:clone(sheet(k).parts)};
+ if(stScope()!=='part'){
+  const result={base:{...style},parts:clone(sheet(k).parts)};
+  if(activeProfile().profileStyle&&!['all','linked'].includes(stScope()))result.independent=true;
+  return result
+ }
  const m=clone(sheet(k));
  if(styleInherit&&style===stDraft)delete m.parts[stIndex];else m.parts[stIndex]={...style};
  return m
@@ -4766,7 +4753,7 @@ $('stDescription').onclick=e=>{
 };
 async function drawStudio(){
  const v=++stToken,guide=stTab==='guide',part=stScope()==='part',item=guide?getTheme(stDraft.preset):stEntry();
- const sheetDraft=stPage(stDraft,stSample()),live=sheet(stSample()),edited=stEdited||['rotation','all','subset'].includes(stScope());
+ const sheetDraft=stPage(stDraft,stSample()),live=sheet(stSample()),edited=stEdited||['rotation','all','subset','linked'].includes(stScope());
  const k=guide?item.example:stSample();
  const jump=$('stGo');
  jump.hidden=!guide||stBefore||!['orbit','grove','daylight','dashboard'].includes(item.id)||current===item.example;
@@ -4778,7 +4765,8 @@ async function drawStudio(){
  const view=guide?{base:item.style,parts:{}}:stBefore?live:!edited&&!part&&Object.keys(live.parts).length?live:sheetDraft;
  const change=stTargets().some(key=>JSON.stringify(sheet(key))!==JSON.stringify(stPage(stDraft,key)));
  const mixed=stTargets().some(k=>Object.keys(sheet(k).parts).length>0);
- $('stApply').disabled=!guide&&(!change||!edited);
+ const linkChange=stScope()==='linked'&&(!activeProfile().profileStyle||JSON.stringify(stDraft)!==JSON.stringify(activeProfile().profileStyle));
+ $('stApply').disabled=!guide&&!linkChange&&!(stScope()==='all'&&activeProfile().profileStyle)&&(!change||!edited);
  $('stCompare').hidden=guide;$('stCompare').setAttribute('aria-pressed',String(stBefore));
  $('stCompare').innerHTML=ico('compare')+(stBefore?'Show changes':'Before');
  scopeFeedback(guide,part,item,k,mixed);
@@ -4795,7 +4783,7 @@ async function drawStudio(){
  const raw=document.createElement('canvas');let frame;
  if(onPi&&!guide){
    await new Promise(resolve=>setTimeout(resolve,170));if(v!==stToken)return;
-   const project=deviceProject();project.appearances[k]=view;
+   const project=deviceProject();project.appearances[k]={...view,independent:true};
    if(original)project.displayAll.mode='theme';
    try{frame=await hubPreview(k,0,project)}catch(e){$('stStatus').textContent=e.message;return}
    raw.width=1360;raw.height=480;raw.getContext('2d').drawImage(frame,0,0)
@@ -4828,7 +4816,7 @@ $('stApply').onclick=()=>{
  }
  const changes=Object.fromEntries(stTargets().map(k=>[k,stPage(stDraft,k)]));
  if(stScope()==='part')index=stIndex;
- ST.close();setAppearance(changes);
+ ST.close();setAppearance(changes,stScope()==='linked'?stDraft:stScope()==='all'?null:undefined);
  toast((partAppliedText())+' · Undo available')
 };
 const selectControl=(key,label,choices)=>'<label class="st-select"><span>'+label+'</span><select data-setting="'+key+'">'+Object.entries(choices).map(([id,n])=>'<option value="'+id+'" '+(String(stDraft[key])===id?'selected':'')+'>'+safe(n)+'</option>').join('')+'</select></label>';
@@ -4898,6 +4886,11 @@ const {showGaps,gapDestination,suggestAt}=(()=>{
  const targets=$('gaps'),tray=$('suggestions');
  let identity='',areas=[],focus=null,activeIndex=-1,opened=false,prior=[],lastProfile='',lastView='',bundle=[];
  const profileKinds={
+  'print-quest':'printer1 printer2 live-clock room grid',
+  'build-harbor':'github codex live-clock lab',
+  'living-grove':'air rooms weather sensor temperature-gap',
+  'paper-post':'weather live-clock calendar-month agenda',
+  postmark:'live-clock weather next-event',
   'at-home':'live-clock weather grid-dial room ev print-duo charge-ring grid air sensor temperature-gap forecast next-event prices',
   'energy-window':'energy prices grid-dial grid charge-ring car ev weather range live-clock',
   'indoor-climate':'grove temperature-gap rooms room air weather sensor forecast grid',
@@ -5202,11 +5195,12 @@ let ddSettings,ddData,ddTab,ddPreviewTime=null,ddVersion=0;
 const SIZES={values:'Main readings',labels:'Headers',details:'Small text',icons:'Header icons',meters:'Progress bars',art:'Pictures & diagrams'};
 const genres={
  All:null,
- 'Home & air':'at-home indoor-climate grove house-check dashboard',
- 'Games & art':'arcade village grove orbit daylight',
- 'Code & lab':'code-desk pipeline home-lab',
+ 'News & photos':'paper-post postmark',
+ 'Home & air':'at-home indoor-climate grove living-grove house-check dashboard',
+ 'Games & art':'arcade village grove orbit daylight print-quest build-harbor living-grove postmark',
+ 'Code & lab':'code-desk pipeline home-lab build-harbor',
  'Power & travel':'energy-window meter-watch departure house-check',
- 'Workshop':'print-bench arcade dashboard orbit',
+ 'Workshop':'print-bench arcade dashboard orbit print-quest',
  'Time & weather':'daylight hour-by-hour daily-brief after-dark village'
 };
 function chooseGenre(key){
@@ -5646,7 +5640,7 @@ function openAssets(index=-1){
  const photo=index<0;
  assetIndex=index;
  assetChoice=photo?effectiveAsset()||'':mdCfg.items[index].icon||'';
- assetList=photo?[...SCENES,...state.photos].map(a=>({key:a.id,label:a.name,src:a.src,group:a.group})):
+ assetList=photo?photoChoices().map(a=>({key:a.id,label:a.name,src:a.src,group:a.group})):
   [{key:'',group:'',label:'Automatic'},{key:'none',group:'',label:'No icon'},
    ...dataGroups(ICON_GROUPS,(key,group)=>({key,label:prettyAsset(key),group}))];
  assetFolders=state.folders[photo?'picture':'icon'];
@@ -6101,7 +6095,7 @@ function installToolsFinder(){
    add(type,title,()=>browseDesk(mode,title),[key,group].join(' '))
   }
   for(const k of widgetKeys)item('Widget','replace',D.widgets[k].label,k,D.widgets[k].group);
-  for(const a of [...SCENES,...state.photos])item('Picture','picture',a.name,a.id,a.group);
+  for(const a of photoChoices())item('Picture','picture',a.name,a.id,a.group);
   for(const [group,icons] of Object.entries(ICON_GROUPS))for(const k of icons)item('Icon','icon',prettyAsset(k),k,group);
   for(const a of [...featuredExamples(),...pairedExamples(),...EXAMPLES,...state.examples])
    item('Example','example',a.label||a.name,a.key||a.id,a.group);
@@ -6160,7 +6154,7 @@ function reflectScope(){
  const base=styleName(sheet().base),b=$('stylesBtn'),own=sheet().parts[index];
  b.title='Change the style of '+pname(current);
  b.setAttribute('aria-label','Dashboard style · '+base+' · Change style for '+pname(current));
- $('themeWord').textContent=base;
+ $('themeWord').textContent=activeProfile()?.profileStyle&&!sheet().independent?'Linked · '+base:base;
  const inherited=own?styleName(own):'From dashboard';
  $('tileStyleState').textContent=inherited;
  $('partBtn').setAttribute('aria-label','Tile style for '+name(sel())+' · '+inherited);
@@ -6203,6 +6197,13 @@ function installScopes(){
  };
  $('stStatus').insertAdjacentHTML('afterend','<button id="stFollow" class="bordered" hidden type="button">Use dashboard style</button>');
  $('stFollow').onclick=useBase;
+ $('stFollow').insertAdjacentHTML('afterend','<button id="stRelink" class="bordered" hidden type="button">Use profile style</button>');
+ $('stRelink').onclick=()=>{
+  const p=activeProfile();
+  if(!p.profileStyle)return;
+  ST.close();setAppearance({[current]:{base:clone(p.profileStyle),parts:clone(sheet().parts)}});
+  toast('Following '+p.label+' · Undo available')
+ };
  $('stNote').setAttribute('role','status');
  $('stNote').insertAdjacentHTML('beforebegin','<div id="styleReview"><b id="styleResult"></b></div>');
  $('styleReview').append($('stNote'));
@@ -6242,18 +6243,19 @@ function chooseBoards(){
  syncCount();$('boardChoice').showModal();$('boardChecks').scrollTop=0
 }
 function scopeOptions(scope){
- const choices={profile:'Dashboard · '+pname(current),part:'Tile · '+name(tiles()[stIndex]),rotation:'In rotation · '+state.order.length,all:'This profile · '+activeProfile().label+' ('+keys.length+')'};
+ const choices={profile:'Dashboard · '+pname(current),part:'Tile · '+name(tiles()[stIndex]),linked:'Linked profile style · '+activeProfile().label,rotation:'In rotation · '+state.order.length,all:'All dashboards once · '+keys.length};
  if(chosenBoards.length)choices.subset=chosenBoards.length===1?'Dashboard · '+pname(chosenBoards[0]):'Selection · '+chosenBoards.length+' dashboards';
  choices.pick='Choose dashboards…';
  $('stScope').replaceChildren(...Object.entries(choices).map(([k,n])=>new Option(n,k)));
  previousScope=scope;$('stScope').value=scope
 }
 function stTargets(){
+ if(stScope()==='linked')return keys.filter(k=>!activeProfile().profileStyle||!sheet(k).independent);
  return ({rotation:state.order,all:keys,subset:chosenBoards})[stScope()]||[current]
 }
 function stSample(){
  const group=stTargets();
- return group.includes(stSampleKey)?stSampleKey:group.includes(current)?current:group[0]
+ return group.includes(stSampleKey)?stSampleKey:group.includes(current)?current:group[0]||current
 }
 function useBase(){
  styleInherit=true;stDraft=clone(sheet().base);stEdited=true;stBefore=false;
@@ -6261,7 +6263,7 @@ function useBase(){
 }
 function scopeFeedback(guide,part,item,k,mixed){
  const targets=stTargets(),many=targets.length>1,tile=tiles()[stIndex],saved=part?partStyle(sheet(),stIndex):sheet(k).base;
- const recipient=part?name(tile):many?targets.length+' dashboards':pname(targets[0]);
+ const recipient=part?name(tile):many?targets.length+' dashboards':pname(targets[0]||current);
  const chosen=styleInherit&&part?'Dashboard style':styleName(stDraft);
  $('stBand').hidden=guide;
  $('sampleBoard').hidden=guide||!many;
@@ -6285,6 +6287,14 @@ function scopeFeedback(guide,part,item,k,mixed){
  $('stPreviewName').textContent=guide?exampleName(k)+' · Example':pname(k)+'  /  '+(stBefore?'Saved':chosen);
  $('stStatus').textContent=guide?'Example dashboard with sample data':stBefore?'Saved appearance':part?name(tile)+(styleInherit||!sheet().parts[stIndex]&&!stEdited?' follows the dashboard style.':' · Only this tile will change.'):many?'Apply '+chosen+' once to '+targets.length+' dashboards. Future edits stay separate.':mixed?'Tiles with their own style stay unchanged.':'Styles change fonts, dividers and icons. The tiles stay in place.';
  $('stFollow').hidden=guide||!part||!sheet().parts[stIndex]||styleInherit||stTab==='controls';
+ $('stRelink').hidden=guide||stScope()!=='profile'||!activeProfile().profileStyle||!sheet().independent;
+ if(!guide&&stScope()==='linked'){
+  $('stApply').textContent=activeProfile().profileStyle?'Update linked style':'Link profile style';
+  $('stNote').textContent=targets.length+' linked now, including future additions. Custom dashboards and tile styles stay separate.';
+  $('stStatus').textContent='Profile · '+activeProfile().label+' · '+(keys.length-targets.length)+' dashboard overrides'
+ }else if(!guide&&activeProfile().profileStyle&&!part){
+  $('stNote').textContent=stScope()==='all'?'Applies once and turns off linking for this profile.':stScope()==='profile'&&sheet().independent?'Custom dashboard. Use profile style to follow future changes.':'Changing this selection gives it a separate style. Choose Linked profile style to update the group.'
+ }
 }
 
 function deskMount(){
@@ -6576,6 +6586,7 @@ function newSet(title,minutes,templates,copy=false){
  }
  const order=copy?old.order.map(k=>map.get(k)):members.slice();
  const p={id:freshID('set'),label:title,minutes,boards:members,order,durations,lastKey:order[0]};
+ if(copy&&old.profileStyle)p.profileStyle=clone(old.profileStyle);
  state.sets.push(p);loadSet(p)
 }
 function discardBoard(id){

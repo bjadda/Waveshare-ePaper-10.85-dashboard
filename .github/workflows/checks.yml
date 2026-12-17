@@ -20,6 +20,6 @@ jobs:
       - run: python -B -m unittest discover -s tests
       - run: python -B -m unittest discover -s onboard
       - run: python -B studio/editor/build.py
-      - run: node --check studio/editor/editor.js && node tests/share.cjs
+      - run: node --check studio/editor/editor.js && node tests/share.cjs && node tests/photos.cjs
       - run: python -B onboard/package.py /tmp/Paperboard.zip
       - run: python -B tools/check_package.py /tmp/Paperboard.zip

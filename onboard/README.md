@@ -70,6 +70,16 @@ If the controller repeatedly fails, shut down the Pi and disconnect power before
 
 Register a GitHub App with device flow enabled and the read permissions above. Install it on the desired repositories. Store the **public client ID** in `~/paperboard/keys/github-client-id` on the Pi, readable only by the display user. Reload Connections. App installation and user authorization are separate. Device flow renews tokens on the Pi. Keep app private keys and shared client secrets out of installers. See [GitHub device flow](https://docs.github.com/en/apps/creating-github-apps/writing-code-for-a-github-app/building-a-cli-with-a-github-app) and [token renewal](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/refreshing-user-access-tokens).
 
+## Visual dashboards and styles
+
+Open **Add dashboard** to try Paperboard Post, Postmark, Living Grove, Print Quest or Build Harbor. Each is a movable tile. Connect services under **Connections**. A new dashboard joins the selected profile in the browser draft. Choose **Order & timing** to edit its place, then **Apply to Pi** to activate it.
+
+**Styles → Style for → Linked profile style** sets a default for this profile. A new dashboard follows that style. Styling a dashboard separately gives it an override. **Use profile style** resets it. Tile overrides remain independent. Choose **All dashboards once** to apply a single appearance across the profile and stop linking. Global dark mode and panel sleep take precedence.
+
+**Connections → News** accepts up to six public HTTPS RSS or Atom feeds. Choose a preset or paste one URL per line. The optional topic field accepts comma-separated words. Save and allow a minute or two for the first sample. Each feed refreshes about every 20 minutes. Cached headlines expire after six hours. Choose **Disconnect news** to clear subscriptions.
+
+**Connections → Photo studio** accepts a picture from a file, a compatible phone camera or a Home Assistant camera you select. Choose a crop, zoom and exposure. Check **Include in Daily album** for photos you want Postmark to show. Add the result to Mine, then apply the project to the Pi. Previously saved photos keep their original appearance and album choices. Review the display before sharing a room or screenshot.
+
 ## Editable profiles
 
 The following controls describe the classic editor under **Connections → Device & classic settings**. Choose **Use classic display** in the Integration Hub to show those layouts again. Your saved visual profiles stay on the Pi.

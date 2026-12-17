@@ -11,7 +11,7 @@ function deviceProject(){
  const {readings,...layout}=state;
  const project=clone(layout);
  // Materialize the effective presets so new themes and old projects rotate identically.
- for(const k of Object.keys(project.layouts))if(!project.appearances[k])project.appearances[k]=clone(sheet(k));
+ for(const k of Object.keys(project.layouts))project.appearances[k]=clone(sheet(k));
  return project
 }
 const hubNames={homeassistant:'Home Assistant',github:'GitHub',bambu:'Bambu Lab',roborock:'Roborock',weather:'Weather',calendar:'Calendar',system:'This Pi',derived:'Calculated',clock:'Clock',vacuum:'Roborock',p1:'Printer 1',p2:'Printer 2',ev:'Electric car',lab:'Home lab',sky:'Sky & time',git:'GitHub',agenda:'Calendar'};
@@ -66,7 +66,7 @@ function hubGroups(){
 }
 let hQueue=Promise.resolve(),hFrames=new Map(),hSerial=0,hRailSerial=0;
 async function hubPreview(k,token=0,project=deviceProject(),at=null){
- const id=JSON.stringify([k,project.layouts[k],project.appearances[k],project.displayAll,hub.readings.ts,hub.version,Math.floor(Date.now()/60000),at]);
+ const id=JSON.stringify([k,project.layouts[k],project.appearances[k],project.displayAll,project.photos?.map(p=>[p.id,p.positive,p.album]),hub.readings.ts,hub.version,Math.floor(Date.now()/60000),at]);
  if(token){await new Promise(r=>setTimeout(r,100));if(token!==renderToken)return}
  if(hFrames.has(id))return hFrames.get(id);
  // Serialize expensive previews on a Zero W and drop superseded edits before sending.
@@ -140,6 +140,7 @@ function hubOpen(){
   card('roborock','Roborock','vacuum','Cleaning, battery and maintenance',Object.entries(hub.bindings).some(([key,id])=>id&&hub.catalog[key]?.group==='vacuum'),n('roborock','vacuum'))+
  card('ev','Electric car','car','Battery, range and charging',false,count('ev'))+
  card('weather','Weather','sun','Local forecast and daylight',Boolean(hub.location.lat||hub.location.lon),n('weather'))+
+ editionCards()+
  '</div><div class="hbLinks">'+hubButton('recommend','Suggested dashboards','bordered')+hubButton('import','Import profiles','bordered')+hubButton('share','Share template','bordered')+hubButton('download','Private backup','bordered')+'<input type="file" id="hbFile" accept=".json,.html" hidden></div>'+
  '<div class="hbBottom"><a href="/?device" target="_blank" rel="noopener">Device &amp; classic settings ↗</a>'+(hub.enabled?hubButton('classic','Use classic display'):'')+hubButton('close',first?'Continue to dashboards':'Back to editor','primary')+'</div>',null)
 }
@@ -415,6 +416,11 @@ async function hbAction(id,b){
  case 'pick':hb.close();mOpen();$('mSearch').value=b.dataset.key;mAvailable();if(!mKeys().includes(b.dataset.key))document.querySelector('#mLibrary button[data-field="'+b.dataset.key+'"]')?.click();return;
  case 'ha':return hubHA();
  case 'github':return hubGit();
+ case 'news':return showNews();
+ case 'photos':hb.close();return $('upload').click();
+ case 'chooseFeed':return pickFeed(Number(b.dataset.feed));
+ case 'saveNews':return saveFeeds();
+ case 'disconnectNews':return saveFeeds(true);
  case 'roborock':case 'ev':case 'bambu':return hubDevice(id);
  case 'weather':return hubWeather();
  case 'haGeo':{
@@ -470,6 +476,7 @@ async function liveCheck(){
   const currentVersion=hub.version,old=hub.readings.ts,clock=piTime(),data=await hubRequest('/readings');
   if(currentVersion!==hub.version)return;
   hub.readings=data;
+  if(hb.open)drawNews();
   if(dd.open){
    if(clock!==piTime()&&ddTab==='paper'&&ddPreviewTime===null)ddScreen();
    else sleepControls()

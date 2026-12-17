@@ -71,7 +71,8 @@ class PanelRenderer(unittest.TestCase):
     def test_editor_catalog_and_all_default_screens(self):
         state = ink.validate(project())
         self.assertEqual(ink.validate(state), state)
-        self.assertEqual(len(state["layouts"]), 19)
+        self.assertEqual(len(state["layouts"]), 24)
+        self.assertTrue({'living-grove','build-harbor','paper-post','postmark','print-quest'} <= state["layouts"].keys())
         # Changing input values should change each template at the same wall time.
         fields = {k:reading(20, "%") for k in ink.CATALOG["labels"]}
         fields.update(p1status=reading("Printing"),p2status=reading("Idle"),

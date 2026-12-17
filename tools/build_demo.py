@@ -60,6 +60,15 @@ def example():
                   hourly=[dict(ts=now+3600*i, temp=v["outside"]+i/3, rain=v["rain"]+4*i, code=2)
                           for i in range(8)],
                   prices=[dict(ts=now+3600*i, value=price) for i,price in enumerate(data["prices"])])
+    # Fictional news only. Never use a subscribed URL to build the public gallery.
+    series['news'] = [
+        dict(title=title, source=source, url='https://example.org/story/'+str(n),
+             ts=now-60*(14+34*n))
+        for n,(title,source) in enumerate([
+            ('Night train returns to the coast', 'Harbor Gazette'),
+            ('First light at the new observatory', 'Science Desk'),
+            ('Community workshop opens its doors', 'Town Journal')])]
+    series['newsStatus'] = dict(state='live', ts=now)
     return data, now, fields, series
 
 
@@ -80,6 +89,12 @@ def main():
     dataset = json.loads(payload)
     data, now, fields, series = example()
     dataset["demo"] = data
+    dataset["editions"] = {}
+    catalog = ink_render.CATALOG
+    for key, spec in catalog.get('editions', {}).items():
+        dataset['editions'][key] = dict(spec, style=catalog['themes'][key])
+        dataset['profiles'][key] = {name:spec[name] for name in ('label','description')}
+        dataset['widgets'][key] = catalog['widgets'][key]
     dataset["thumbs"] = dict(thumbnails(now, fields, series))
     if dataset["profiles"].keys() != dataset["thumbs"].keys():
         raise ValueError("Register all dashboards in the example gallery and native catalog")
@@ -87,6 +102,11 @@ def main():
         profile["tiles"] = ink_render.CATALOG["templates"][key]
     encoded = json.dumps(dataset, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     LAYOUT.write_bytes((before+TAG+encoded+"</script>"+after).encode("utf-8"))
+    if '--docs' in sys.argv:
+        folder = ROOT / 'docs' / 'paperboard'
+        folder.mkdir(exist_ok=True)
+        for key in ['daylight','grove','arcade',*dataset['editions']]:
+            (folder / (key+'.png')).write_bytes(base64.b64decode(dataset['thumbs'][key]))
     print("Regenerated", len(dataset["thumbs"]), "synthetic dashboard examples")
 
 

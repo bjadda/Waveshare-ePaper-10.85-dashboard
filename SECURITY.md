@@ -78,6 +78,10 @@ Some widgets use OAuth tokens or provider API keys. Keep these points in mind:
 
 ## Sharing and upgrade checks
 
+The optional [Home Assistant still picker](docs/camera.md) uses the permissions of the connected account. Anyone who can sign in to this editor can request a still from a camera that account can access. Grant only the permissions you intend to share. Capturing a still requires explicit selection and a separate request. The daily album is opt-in for each picture.
+
+The [news reader](docs/news.md) only polls feeds you save. Use public HTTPS subscriptions. Keep private subscription links, credentials and personal data out of feed URLs. Publishers see requests from your network.
+
 Choose **Share template** to export one profile with generic labels, public field roles, built-in pictures and default timing. Camera images, account settings, photos, saved names, custom sensor IDs and overnight schedules stay out of this file. The layout can still indicate the kinds of devices you own. Review it before posting.
 
 **Private backup** contains your photos, their labels and all profiles. It does not back up integration keys. Keep backup files, the SD card and any editor HTML you saved private. Screenshots can expose live readings.
