@@ -6,4 +6,4 @@ google-auth-httplib2
 google-auth-oauthlib
 aiomqtt
 python-roborock
-paho-mqtt>=2,<3
+paho-mqtt>=2.2.0,<3
