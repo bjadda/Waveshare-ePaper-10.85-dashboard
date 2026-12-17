@@ -168,6 +168,7 @@ class RuntimeTests(unittest.TestCase):
         # The original Zero W still needs exactly one re-arm per partial frame.
         self.assertEqual(panel.init_Part.call_count, 3)
         self.assertEqual(panel.display_Partial.call_count, 3)
+        self.assertEqual(panel.power_off.call_count, 4)
         panel.display.assert_not_called()
 
     def test_unattended_auth_skips_missing_credentials_and_does_not_prompt(self):

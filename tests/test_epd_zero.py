@@ -36,6 +36,43 @@ class ZeroDisplayTests(unittest.TestCase):
         self.assertEqual(self.panel.getbuffer(landscape), expected)
         self.assertEqual(self.panel.getbuffer(portrait), expected)
 
+    def test_full_panel_writes_old_banks_only_after_refresh(self):
+        panel = self.panel
+        record = Mock()
+        for key in ('send_command_M','send_command_S','send_data2_M','send_data2_S','TurnOnDisplay'):
+            setattr(panel,key,getattr(record,key))
+        left = b'A'*85+b'C'*85*479
+        right = b'B'*85+b'D'*85*479
+        buf = b'A'*85+b'B'*85+(b'C'*85+b'D'*85)*479
+        blank = b'\xff'*40800
+        panel.display(buf)
+        self.assertEqual(record.mock_calls, [
+            call.send_command_M(0x10), call.send_data2_M(blank),
+            call.send_command_M(0x13), call.send_data2_M(left),
+            call.send_command_S(0x10), call.send_data2_S(blank),
+            call.send_command_S(0x13), call.send_data2_S(right),
+            call.TurnOnDisplay(),
+            call.send_command_M(0x10), call.send_data2_M(left),
+            call.send_command_S(0x10), call.send_data2_S(right)])
+        record.reset_mock()
+        record.TurnOnDisplay.side_effect=TimeoutError()
+        with self.assertRaises(TimeoutError):
+            panel.display(buf)
+        self.assertEqual(record.mock_calls[-1],call.TurnOnDisplay())
+
+    def test_drive_standby_preserves_spi_and_waits_for_ready(self):
+        panel = self.panel
+        record = Mock()
+        panel.send_command_ALL = record.command
+        panel.ReadBusy = record.ready
+        with patch.object(hardware, 'module_exit') as close:
+            panel.power_off()
+            panel.power_on()
+            close.assert_not_called()
+        self.assertEqual(record.mock_calls, [
+            call.command(0x02), call.ready(timeout_s=5),
+            call.command(0x04), call.ready(timeout_s=5)])
+
     def test_small_frame_padded_white(self):
         frame = self.panel.getbuffer(Image.new("1", (3, 1), 0))
         self.assertEqual(frame, b"\x1f" + b"\xff" * (170 * 480 - 1))

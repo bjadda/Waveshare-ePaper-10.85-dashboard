@@ -18,7 +18,8 @@ class Trial(unittest.TestCase):
         self.assertIsNone(clock.begin(doc, 999))
         for i in range(12):
             key = clock.begin(doc, 1000 + i*10)
-            self.assertEqual(clock.full, i == 6)
+            self.assertEqual(clock.full, i in (0, 6))
+            self.assertEqual(clock.needs_full('different', key), i in (0, 6))
             self.assertEqual(key, doc['project']['order'][i % 6])
         self.assertIsNone(clock.begin(doc, 1120))
         self.assertTrue(clock.full)
@@ -27,6 +28,15 @@ class Trial(unittest.TestCase):
             self.assertEqual(ink_render.select_board(doc['project'], when, doc['started']), board)
         hub_trial.schedule(doc, False, 1430)
         self.assertEqual(doc['started'], 1120)
+
+    def test_normal_full_refresh_on_each_five_minute_change(self):
+        previous = None
+        for minute in range(13):
+            now = 1000 + minute * 60
+            self.clock.begin(self.doc, now)
+            board = ink_render.select_board(self.doc['project'], now, 1000)
+            self.assertEqual(self.clock.needs_full(previous, board), minute in (5, 10))
+            previous = board
 
     def test_clock_wakes_for_test_then_absorbs_transfer_time(self):
         tick = [992.25]

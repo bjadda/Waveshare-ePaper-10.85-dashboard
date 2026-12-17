@@ -158,6 +158,7 @@ def run():
                 results.append(dict(label=e['label'],state=raw,unit=e['unit'] or a.get('unit_of_measurement','')))
         return {'entities':results,'error':not results,'connected':bool(results)}
     pending=None
+    last_display=None
     clock=hub_trial.PanelClock(ROOT/'hub.json', lambda: hub.load(ROOT))
     def render(epd,fonts=None):
         nonlocal pending
@@ -168,8 +169,15 @@ def run():
             doc={'enabled':False}
         visual=doc['enabled'] and not config['display'].get('setup')
         offset=time.time()%60
-        if not visual and offset>=45:
+        starting=last_display is None and doc.get('started',0)<=time.time()
+        if (not visual or starting) and offset>=45:
             time.sleep(60-offset)
+        if visual and starting:
+            # Preserve a rotation anchored just after the minute (including
+            # the return from a quick test) without delaying the clock.
+            phase=doc.get('started',0)%60
+            if phase<=5:
+                time.sleep(max(0,phase-time.time()%60))
         if not visual and wants_house():
             end=time.monotonic()+3
             while samples['home'].get('ts',0)//60 < int(time.time())//60 and time.monotonic()<end:
@@ -212,26 +220,31 @@ def run():
                            trialStep=clock.step,valid=sum(current.get(k) is not None for k in sensors),sensors=len(sensors)))
         return img
     def transfer(epd,buf,counter):
-        nonlocal pending
-        result=original_transfer(epd,buf,600 if clock.full else counter)
-        if pending is not None:
-            frame,meta=pending
-            pending=None
-            try:
-                frame.save(RAM/'new.png')
-                (RAM/'new.png').replace(RAM/'last.png')
-                dump('last.json',meta)
-                state=app.snapshot_data_store() or {}
-                keep=('weather','aqi','ping','sysload','gmail_unread','gmail_connected','homeassistant','github','printer','calendar','crypto')
-                stock_data={}
-                for k in keep:
-                    if k not in state: continue
-                    try: json.dumps(state[k],allow_nan=False)
-                    except (ValueError,TypeError): continue
-                    stock_data[k]=state[k]
-                dump('snapshot.json', dict(**samples,stock=stock_data))
-            except (OSError,TypeError,ValueError) as e:
-                logging.warning('Could not cache preview (%s)',type(e).__name__)
+        nonlocal pending,last_display
+        frame,meta=pending
+        current=(meta['visual'],meta['profile'])
+        if clock.needs_full(last_display,current):
+            counter=app.MAX_PARTIALS
+        result=original_transfer(epd,buf,counter)
+        last_display=current
+        meta.update(refreshKind='partial' if result else 'full', partials=result,
+                    standbyAt=int(time.time()))
+        pending=None
+        try:
+            frame.save(RAM/'new.png')
+            (RAM/'new.png').replace(RAM/'last.png')
+            dump('last.json',meta)
+            state=app.snapshot_data_store() or {}
+            keep=('weather','aqi','ping','sysload','gmail_unread','gmail_connected','homeassistant','github','printer','calendar','crypto')
+            stock_data={}
+            for k in keep:
+                if k not in state: continue
+                try: json.dumps(state[k],allow_nan=False)
+                except (ValueError,TypeError): continue
+                stock_data[k]=state[k]
+            dump('snapshot.json', dict(**samples,stock=stock_data))
+        except (OSError,TypeError,ValueError) as e:
+            logging.warning('Could not cache preview (%s)',type(e).__name__)
         return result
     original_render,original_transfer=app.render_screen,app.refresh_display
     stock_worker,original_ha=app.update_data_thread,app.fetch_homeassistant_data
