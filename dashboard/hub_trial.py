@@ -1,5 +1,6 @@
 """One short panel test, independent of the integration polling clocks."""
 import time
+from dashboard import panel_guard, panel_sleep
 
 STEP = 10
 LENGTH = 120
@@ -34,6 +35,9 @@ class PanelClock:
         self.step = self.started = None
         self.full = False
         self.render_started = None
+        self.sleep_window = None
+        self.asleep_since = None
+        self.failures = 0
 
     def begin(self, doc, now):
         self.render_started = time.monotonic()
@@ -58,8 +62,16 @@ class PanelClock:
         # Include any first-boot wait for the minute boundary before timing
         # this frame. Avoid redrawing the same minute immediately after boot.
         deadline = max(max(frame_start, self.render_started or 0) + 60, time.monotonic() + 5)
+        if self.failures:
+            # Never hammer a stuck panel, even during a ten-second test.
+            deadline = time.monotonic() + (60 if self.failures == 1 else 180 if self.failures == 2 else 900)
+            while time.monotonic() < deadline:
+                panel_guard.notify()
+                time.sleep(min(1, max(0, deadline - time.monotonic())))
+            return
         stamp = None
         while True:
+            panel_guard.notify()
             delay = deadline - time.monotonic()
             try:
                 mtime = self.path.stat().st_mtime_ns
@@ -67,6 +79,13 @@ class PanelClock:
                     doc = self.read()
                     stamp = mtime
                 now = time.time()
+                if panel_sleep.window(doc, now) != self.sleep_window:
+                    return
+                if self.sleep_window:
+                    # Keep GPIO power low. A clock correction, edit or missed
+                    # event is recognized without drawing another white frame.
+                    time.sleep(1)
+                    continue
                 start = doc.get('trialAt', 0) if doc.get('enabled') else 0
                 if start and 0 < start - now <= 5:
                     delay = start - now
@@ -78,7 +97,7 @@ class PanelClock:
                     return
             except (OSError, ValueError):
                 # A missing document is normal on a classic installation.
-                if self.step is not None:
+                if self.step is not None or self.sleep_window:
                     return
             if delay <= 0:
                 return

@@ -22,6 +22,8 @@ from . import board_art
 
 ASSETS = Path(__file__).resolve().parents[1] / "ink_assets"
 CATALOG = json.loads((ASSETS / "catalog.json").read_text(encoding='utf8'))
+_SLEEP_DEFAULTS = dict(sleepEnabled=False, sleepStart='23:00', sleepEnd='07:00')
+_HHMM = re.compile(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]')
 THEMES = CATALOG['themes']
 TEMPLATES = CATALOG['templates']
 WIDTH, HEIGHT = 1360, 480
@@ -234,10 +236,15 @@ def validate(state):
         photos.append(dict(id=photo['id'],src=photo['src'],group='Mine',
                            name=photo.get('name') or 'Picture'))
     state['photos'] = photos
-    d = {**CATALOG['display'], **state.get('displayAll', {})}
+    defaults = {**_SLEEP_DEFAULTS, **CATALOG['display']}
+    d = {**defaults, **state.get('displayAll', {})}
     _check(d['mode'] in ('paper', 'theme', 'night', 'schedule') and d['day'] in ('paper', 'theme'))
-    _check(all(_str(d[k]) and re.fullmatch(r'(?:[01]\d|2[0-3]):[0-5]\d', d[k])
+    _check(all(_str(d[k]) and _HHMM.fullmatch(d[k])
                for k in ('start', 'end')) and (d['mode'] != 'schedule' or d['start'] != d['end']))
+    _check(type(d['sleepEnabled']) is bool, 'Choose whether the panel should sleep.')
+    _check(all(_str(d[k]) and _HHMM.fullmatch(d[k]) for k in ('sleepStart','sleepEnd'))
+           and d['sleepStart'] != d['sleepEnd'],
+           'Choose different sleep and wake times using the 24-hour clock.')
     _check(all(_number(d[k], 30, 160) for k in ('values','labels','details','icons','art','meters')))
     _check(isinstance(d['content'], dict))
     _check(all(type(d[k]) is bool for k in ('localTime','showHints','autoPlay')))
@@ -247,7 +254,7 @@ def validate(state):
                         ('share','saved 25 35 45 55')]:
         if key in d['content']:
             _check(str(d['content'][key]) in choices.split())
-    state['displayAll'] = _keep(d,CATALOG['display'])
+    state['displayAll'] = _keep(d,defaults)
     state['displayAll']['content'] = _keep(d['content'],CATALOG['display']['content'])
     return state
 

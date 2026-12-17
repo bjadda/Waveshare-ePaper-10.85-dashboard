@@ -6,6 +6,7 @@ import threading
 import time
 import unittest
 from copy import deepcopy
+from datetime import datetime
 from http.client import HTTPConnection
 from pathlib import Path
 from unittest.mock import patch, Mock
@@ -109,6 +110,47 @@ class Device(unittest.TestCase):
         source['activeSet']='set-3-4'
         apply(source, True, 400)
         self.assertEqual(hub.load(self.root)['project']['activeSet'], 'set-1-2')
+
+    def test_panel_clock_does_not_depend_on_a_recent_sensor_sample(self):
+        now = datetime(2026, 1, 14, 6, 9).timestamp()
+        with patch('time.time', return_value=now):
+            for data in (self.request()['readings'], self.request('/readings')):
+                self.assertEqual(data['panelTime'], '06:09')
+                self.assertEqual(data['panelZone'], time.strftime('%Z', time.localtime(now)))
+                self.assertEqual(data['ts'], 0)
+
+    def test_sleep_import_and_trial_guard_use_submitted_profile(self):
+        original = layout()
+        before = self.request('/apply', dict(**self.stamp(),project=original))
+        self.assertFalse(before['project']['displayAll']['sleepEnabled'])
+        source = dict(original,displayAll=dict(mode='night',sleepEnabled=True,
+                                              sleepStart='23:30',sleepEnd='06:30'))
+        imported = self.request('/import',dict(**self.stamp(),project=source))['project']
+        for key,value in source['displayAll'].items():
+            self.assertEqual(imported['displayAll'][key],value)
+        self.assertEqual(self.request()['version'],before['version'])
+        invalid = dict(source, displayAll=dict(sleepEnabled=True,sleepEnd='24:00'))
+        self.request('/import',dict(**self.stamp(),project=invalid),400)
+        self.request('/apply',dict(**self.stamp(),project=invalid),400)
+        def trial(project, status):
+            return self.request('/apply',dict(**self.stamp(),project=project,trial=True),status)
+        with patch('time.time',return_value=datetime(2026,1,14,23,30).timestamp()):
+            self.assertIn('sleep',trial(imported,400)['error'])
+            self.assertEqual(self.request()['version'],before['version'])
+            # Normal saves are allowed even when the panel is sleeping.
+            saved = self.request('/apply',dict(**self.stamp(),project=imported))
+            self.assertEqual(saved['project'],imported)
+            self.assertEqual(saved['started'],before['started'])
+        with patch('time.time',return_value=datetime(2026,1,15,6,29).timestamp()):
+            trial(imported,400)
+            self.assertEqual(self.request()['version'],saved['version'])
+        with patch('time.time',return_value=datetime(2026,1,15,6,30).timestamp()):
+            self.assertGreater(trial(imported,200)['trialAt'],0)
+        classic = self.request('/classic',self.stamp())
+        self.assertFalse(classic['enabled'])
+        self.assertTrue(classic['project']['displayAll']['sleepEnabled'])
+        self.assertTrue(hub.panel_sleep.scheduled(hub.load(self.root),
+                                                 datetime(2026,1,15,23,45).timestamp()))
 
     def test_discover_map_collect_disconnect_and_refresh(self):
         ha=Mock()

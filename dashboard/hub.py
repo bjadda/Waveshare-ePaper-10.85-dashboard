@@ -6,7 +6,7 @@ import json
 import re
 import time
 
-from dashboard import hub_auth, hub_git, hub_sources, hub_trial, ink_render, house_forecast
+from dashboard import hub_auth, hub_git, hub_sources, hub_trial, ink_render, house_forecast, panel_sleep
 from dashboard.access import atomic
 
 def digest(data):
@@ -104,7 +104,10 @@ def view(app, config, doc):
 
 def readings(app, config, doc):
     data = fresh(app.paperboard.cached('hub-live.json'), signature(config, doc))
+    # Use the panel clock, even when the last sensor sample was delayed.
+    local = time.localtime(time.time())
     return dict(ts=data['ts'], fields=data['fields'], providers=data['providers'],
+                panelTime=time.strftime('%H:%M', local), panelZone=time.strftime('%Z', local),
                 frame=app.paperboard.cached('last.json'))
 
 
@@ -251,7 +254,10 @@ def post(app, handler, route, req):
         trial = req.get('trial') is True
         if trial and old['display']['setup']:
             raise ValueError('Finish setup before starting a rotation test.')
-        hub_trial.schedule(doc, trial, time.time())
+        now = time.time()
+        if trial and panel_sleep.scheduled(doc, now):
+            raise ValueError('The panel is scheduled to sleep. Change the sleep hours or wait until it wakes to test the rotation.')
+        hub_trial.schedule(doc, trial, now)
         if old['display']['setup']:
             updated = copy.deepcopy(old)
             updated['display']['setup'] = False

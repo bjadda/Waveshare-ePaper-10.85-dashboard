@@ -1003,8 +1003,16 @@ for(const key of ['morning','busy','night'])DEMOS[key][1]={...SAMPLE_DEFAULTS,..
  busy:{bedRH:58,lightsOn:7,luxUp:314,door:1,commits:12,prs:5,reviews:3,issues:8,shortUse:91,weeklyUse:76,buildOK:0,hourEstimate:10.8,charging:3.6,co2:1170,rain:8,wind:1.3,solar:3.75,feels:14.2,humidity:54,indoorRH:63},
  night:{bedRH:54,luxUp:0,luxDown:0,lightsOn:0,tvPower:3.1,hourEstimate:.88,commits:0,co2:612,wind:.5,solar:0,rain:11,humidity:73,feels:1.1,daily:55}
 })[key]};
-const DISPLAY_DEFAULTS={mode:'schedule',start:'22:00',end:'07:00',day:'theme',values:100,labels:100,details:100,icons:100,art:100,meters:100,localTime:true,showHints:true,autoPlay:false};
+const DISPLAY_DEFAULTS={mode:'schedule',start:'22:00',end:'07:00',day:'theme',sleepEnabled:false,sleepStart:'23:00',sleepEnd:'07:00',values:100,labels:100,details:100,icons:100,art:100,meters:100,localTime:true,showHints:true,autoPlay:false};
 state.displayAll={...DISPLAY_DEFAULTS,...state.displayAll};
+const validHM=t=>typeof t==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t);
+const sleepTimesOK=p=>validHM(p.sleepStart)&&validHM(p.sleepEnd)&&p.sleepStart!==p.sleepEnd;
+const sleepDue=(p,hm)=>p?.sleepEnabled===true&&sleepTimesOK(p)&&validHM(hm)&&(
+ p.sleepStart>p.sleepEnd?hm>=p.sleepStart||hm<p.sleepEnd:hm>=p.sleepStart&&hm<p.sleepEnd);
+if(!sleepTimesOK(state.displayAll)){
+ const {sleepStart,sleepEnd}=DISPLAY_DEFAULTS;
+ Object.assign(state.displayAll,{sleepEnabled:false,sleepStart,sleepEnd})
+}
 state.readings={...SAMPLE_DEFAULTS,...state.readings};
 const movingWidgets=['grove','orbit','live-clock','calendar-month','day-progress','temperature-gap','print-duo','charge-ring','grid-dial'];
 const two=n=>String(n).padStart(2,'0');
@@ -5175,6 +5183,46 @@ const {showGaps,gapDestination,suggestAt}=(()=>{
 })();
 
 const dd=$('displayDialog'),rd=$('roomDialog');
+$('ddHours').insertAdjacentHTML('afterend',
+ '<div id="ddSleep"><label class="dd-line" for="ddSleepEnabled"><strong>Overnight sleep</strong>'+
+ '<input id="ddSleepEnabled" type="checkbox" role="switch" aria-controls="ddSleepHours" aria-describedby="ddSleepHelp"></label>'+
+ '<p id="ddSleepHelp">Clear the screen to white and pause rotation, even in dark mode.</p>'+
+ '<div id="ddSleepHours" hidden><div class="dd-pair">'+
+ '<label>Sleep at<input type="time" step="60" id="ddSleepStart"></label>'+
+ '<label>Wake at<input type="time" step="60" id="ddSleepEnd"></label></div>'+
+ '<small id="ddSleepError" role="alert" hidden>Choose different sleep and wake times.</small>'+
+ '<small>Every day on Pi time, across all profiles. At wake, the screen refreshes fully and rotation resumes with your usual timing.</small></div>'+
+ '<div id="ddSleepStatus" role="status"></div><small id="ddWakeGuide" hidden>To wake now, turn off sleep, choose Save for all, then Apply to Pi.</small></div>');
+const piTime=()=>validHM(hub?.readings?.panelTime)?hub.readings.panelTime:'';
+const piClockLabel=()=>onPi?['Pi time',piTime(),hub.readings.panelZone].filter(Boolean).join(' '):'Browser time '+localHM(new Date());
+const panelAsleep=()=>{
+ const f=hub?.readings?.frame;
+ return !!f?.sleeping&&(!f.wakeAt||f.wakeAt>Date.now()/1000)
+};
+function screenState(){
+ const f=hub?.readings?.frame;
+ if(!onPi)return 'Offline preview';
+ if(f?.fault)return 'Display error';
+ if(f?.sleeping){
+  if(!panelAsleep())return 'Waiting for wake refresh';
+  const saved=hub.project?.displayAll;
+  if(hub.enabled&&(saved?.sleepEnabled===false||hub.started>f.sleepAt&&piTime()&&!sleepDue(saved,piTime())))return 'Wake requested';
+  return 'Screen sleeping'
+ }
+ return f?.sleeping===false||f?.rendered?'Screen awake':'Checking screen'
+}
+function sleepControls(){
+ const enabled=ddSettings.sleepEnabled,invalid=enabled&&!sleepTimesOK(ddSettings);
+ $('ddSleepHours').hidden=!enabled;
+ for(const el of [$('ddSleepStart'),$('ddSleepEnd')]){
+  el.disabled=!enabled;
+  el.setAttribute('aria-invalid',String(invalid))
+ }
+ $('ddSleepError').hidden=!invalid;
+ $('ddSleepStatus').textContent=screenState()+' · '+piClockLabel();
+ $('ddWakeGuide').hidden=!onPi||!hub.readings.frame?.sleeping||screenState()!=='Screen sleeping';
+ $('ddZone').textContent=onPi?piClockLabel():'Preview · '+Intl.DateTimeFormat().resolvedOptions().timeZone
+}
 $('profilesBtn').onclick=()=>{
  const menu=$('profileCards');menu.replaceChildren();
  for(const [i,k] of keys.entries()){
@@ -5271,12 +5319,13 @@ function updateDdInputs(){
  for(const b of $$('#ddValues [data-demo]'))b.setAttribute('aria-pressed',String(Object.keys(SAMPLES).every(k=>DEMOS[b.dataset.demo][1][k]===ddData[k])));
  for(const b of $$('#ddValues [data-dmode]'))b.setAttribute('aria-pressed',String(b.dataset.dmode===ddSettings.mode));
  $('ddStart').value=ddSettings.start;$('ddEnd').value=ddSettings.end;$('ddDay').value=ddSettings.day;
+ $('ddSleepEnabled').checked=ddSettings.sleepEnabled;
+ $('ddSleepStart').value=ddSettings.sleepStart;$('ddSleepEnd').value=ddSettings.sleepEnd;
  $('ddHours').hidden=ddSettings.mode!=='schedule';
  $('ddRise').value=ddData.sunrise==null?'':fromMin(ddData.sunrise);
  $('ddSet').value=ddData.sunset==null?'':fromMin(ddData.sunset);
  $('ddStart').disabled=$('ddEnd').disabled=$('ddHours').hidden;
  $('ddLocal').checked=ddSettings.localTime;$('ddHints').checked=ddSettings.showHints;$('ddPlay').checked=ddSettings.autoPlay;
- $('ddZone').textContent='Device time · '+Intl.DateTimeFormat().resolvedOptions().timeZone;
  ddScreen()
 }
 function pickDdTab(tab){
@@ -5294,18 +5343,27 @@ function openDisplay(tab='paper'){
 }
 async function ddScreen(){
  const n=++ddVersion,k=$('ddProfile').value,at=new Date(),check=ddSettings.mode==='schedule';
+ if(onPi&&piTime())at.setHours(...piTime().split(':').map(Number),0,0);
  if(ddPreviewTime!==null)at.setHours(Math.floor(ddPreviewTime/60),ddPreviewTime%60,0,0);
+ sleepControls();
  $('ddSlider').value=at.getHours()*60+at.getMinutes();$('ddTime').textContent=localHM(at);
  $('ddNow').classList.toggle('on',ddPreviewTime===null);
  const skyOK=ddData.sunrise!=null&&ddData.sunset!=null&&ddData.sunrise<ddData.sunset;
- const valid=skyOK&&(!check||Boolean(ddSettings.start&&ddSettings.end&&ddSettings.start!==ddSettings.end));
- $('ddMsg').textContent=valid?'All profiles':skyOK?'Set two different times.':'Check daylight hours.';
+ const sleepOK=!ddSettings.sleepEnabled||sleepTimesOK(ddSettings);
+ const valid=sleepOK&&skyOK&&(!check||Boolean(ddSettings.start&&ddSettings.end&&ddSettings.start!==ddSettings.end));
+ $('ddMsg').textContent=valid?'All profiles':!sleepOK?'Check sleep times.':skyOK?'Set two different times.':'Check daylight hours.';
  $('ddMsg').classList.toggle('warning',!valid);
  $('ddSave').disabled=!valid;
  $('ddPill').textContent=whichTheme(k,ddSettings,at)+' paper';
  const note=valid&&ddTab==='content'?contentHelp():!valid?'Choose different start and end times in Day & night.':ddTab==='sample'?(k==='grove'?'Warmer branches grow more leaves.':k==='orbit'?'Each satellite moves with its percentage.':'Try Grove or Orbit in the dashboard menu to see the illustration respond.'):ddTab==='scale'?'Global sizes multiply each theme’s scale. Data and tile positions stay in place.':check?'Dark from '+ddSettings.start+' to '+ddSettings.end+' every day. The time slider only changes this preview.':'This applies to every dashboard, including copies. The original themes stay editable.';
  $('ddCallout').textContent=!skyOK?'In Sample data, choose a sunrise before sunset.':ddTab==='sample'&&k==='daylight'?'Slide the preview time to watch the sun or moon travel across the lake.':note;
  if(!valid)return;
+ if(ddTab==='paper'&&sleepDue(ddSettings,localHM(at))){
+  $('ddPill').textContent='Sleep · White';
+  $('ddCallout').textContent='Sleep preview. The screen stays white until '+ddSettings.sleepEnd+' on the Pi. Move the slider to preview an awake hour.';
+  const c=$('ddScreen').getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,c.canvas.width,c.canvas.height);
+  return
+ }
  let result;
  if(onPi){
   await new Promise(resolve=>setTimeout(resolve,170));if(n!==ddVersion)return;
@@ -5341,8 +5399,12 @@ $('ddValues').oninput=e=>{
   el.previousElementSibling.textContent=sliderText(el,el.value);
   if(el.dataset.set==='sample')for(const b of $$('#ddDemos button'))b.setAttribute('aria-pressed','false')
  }else{
-  const key={ddStart:'start',ddEnd:'end',ddDay:'day',ddLocal:'localTime',ddHints:'showHints',ddPlay:'autoPlay'}[el.id];
-  if(key)ddSettings[key]=el.type==='checkbox'?el.checked:el.value
+  const key={ddStart:'start',ddEnd:'end',ddDay:'day',ddSleepEnabled:'sleepEnabled',ddSleepStart:'sleepStart',ddSleepEnd:'sleepEnd',ddLocal:'localTime',ddHints:'showHints',ddPlay:'autoPlay'}[el.id];
+  if(key)ddSettings[key]=el.type==='checkbox'?el.checked:el.value;
+  if(key==='sleepEnabled'&&!ddSettings.sleepEnabled&&!sleepTimesOK(ddSettings)){
+   ddSettings.sleepStart=state.displayAll.sleepStart;ddSettings.sleepEnd=state.displayAll.sleepEnd;
+   $('ddSleepStart').value=ddSettings.sleepStart;$('ddSleepEnd').value=ddSettings.sleepEnd
+  }
  }
  ddScreen()
 };
@@ -5359,7 +5421,7 @@ $('displayForm').onsubmit=e=>{
  }
  state.displayAll={...ddSettings};state.readings={...ddData};dd.close();save();examplesCache.clear();
  overlay();railState();paint();refreshRail();if(isLib()){displayCards();refreshTarget()}
- toast($('saved').textContent.includes('last until')?'Changes last until this page closes.':'Settings saved for all profiles.')
+ toast(onPi?'Draft updated for all profiles. Choose Apply to Pi to save.':$('saved').textContent.includes('last until')?'Changes last until this page closes.':'Settings saved for all profiles.')
 };
 $('displayBtn').onclick=()=>openDisplay();$('demoBtn').onclick=()=>openDisplay('sample');
 $('ddClose').onclick=$('ddCancel').onclick=()=>dd.close();
@@ -6135,7 +6197,7 @@ let lastSeenProfile='',lastTileId='',beforePreview=null;
 // A dashboard stores the layout and base style. Tile overrides and shared display rules are independent.
 let chosenBoards=[],previousScope='profile',stSampleKey='',styleInherit=false;
 const styleName=s=>activePreset(s).name+(s.custom?' · edited':'');
-const globalSummary=p=>p.mode==='schedule'?'Dark '+p.start+'–'+p.end:p.mode==='theme'?'Follow each style':p.mode==='night'?'Always dark':'Always light';
+const globalSummary=p=>(p.mode==='schedule'?'Dark '+p.start+'–'+p.end:p.mode==='theme'?'Follow each style':p.mode==='night'?'Always dark':'Always light')+(p.sleepEnabled?' · Sleep '+p.sleepStart+'–'+p.sleepEnd:'');
 function reflectScope(){
  const base=styleName(sheet().base),b=$('stylesBtn'),own=sheet().parts[index];
  b.title='Change the style of '+pname(current);

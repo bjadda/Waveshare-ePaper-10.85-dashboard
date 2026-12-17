@@ -143,14 +143,17 @@ class RaspberryPi:
         return 0
 
     def module_exit(self, cleanup=False):
-        logger.debug("spi end")
-        self.SPI_M.close()
-        self.SPI_S.close()
-        self._spi_opened = False
-
+        # PWR must fall even if an SPI close fails or stalls. In scheduled
+        # sleep retain the GPIO claim, and open both SPI devices again on wake.
+        self.GPIO_PWR_PIN.off()
         self.GPIO_RST_PIN.off()
         self.GPIO_DC_PIN.off()
-        self.GPIO_PWR_PIN.off()
+        if self._spi_opened:
+            self._spi_opened = False
+            try:
+                self.SPI_M.close()
+            finally:
+                self.SPI_S.close()
         logger.debug("close 5V, Module enters 0 power consumption ...")
         
         if cleanup:

@@ -59,6 +59,24 @@
 .hbPaper{width:100%;border:9px solid #1b2b29;border-radius:12px}
 .onPi #demoBtn{background:#e1f2ee!important;color:#006359!important}
 #appActions #hubApply{font-size:15px;font-weight:600;white-space:nowrap;padding:10px 14px}
+#ddSleep{margin-top:15px;padding:11px 13px;border:1px solid var(--line);border-radius:12px}
+#ddSleep:has(#ddSleepEnabled:checked){background:#f0f7f4;border-color:#aacdc1}
+#ddSleep .dd-line{min-height:32px;cursor:pointer}
+#ddSleep strong{font-size:17px;font-weight:600}
+#ddSleep #ddSleepEnabled{appearance:none;width:40px;height:24px;flex:none;border:0;border-radius:15px;margin:0;padding:3px;background:#71807b;cursor:pointer}
+#ddSleepEnabled:before{content:"";display:block;width:18px;height:18px;border-radius:100%;background:white}
+#ddSleep #ddSleepEnabled:checked{background:#056958}
+#ddSleepEnabled:checked:before{transform:translateX(16px)}
+#ddSleepEnabled:focus-visible{outline:3px solid #007c69;outline-offset:3px}
+#ddSleep #ddSleepHelp{font-size:14px;line-height:1.32;margin:3px 0 8px}
+#ddSleep .dd-pair{margin:11px 0 8px}
+#ddSleep .dd-pair label{display:grid;gap:5px;flex:1;min-width:0;font-weight:600;font-size:15px}
+#ddSleep .dd-pair input{font-size:16px}
+#ddSleep small,#ddSleepStatus{font-size:14px;line-height:1.36;color:#415c52}
+#ddSleep #ddSleepError{display:block;color:#943b23;margin:3px 0;font-weight:600}
+#ddSleep #ddSleepError[hidden],#ddSleepHours[hidden]{display:none}
+#ddSleepStatus{color:#105c4f;font-weight:600;margin-top:8px;font-variant-numeric:tabular-nums}
+#ddSleep [aria-invalid=true]{border-color:#a24126}
 .onPi #exportMenuBtn{background:transparent;color:var(--ink);border:1px solid #b1c9c3}
 .onPi #demoBtn::before{background:#02856b!important}
 .onPi #appHeader #findTools{flex:1;min-width:42px}

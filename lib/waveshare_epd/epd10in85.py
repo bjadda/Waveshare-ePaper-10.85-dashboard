@@ -128,8 +128,13 @@ class EPD:
 
     def TurnOnDisplay(self, timeout_s=40):
         self.send_command_ALL(0x12)
-        epdconfig.delay_ms(100)	        # The delay here is necessary, 200uS at least!!!
-        return self.ReadBusy(timeout_s) # waiting for the electronic paper IC to release the idle signal
+        # A floating or stuck-high BUSY must not count as a completed refresh.
+        # Both refresh waveforms hold BUSY_N low while the ink is moving.
+        for _ in range(100):
+            epdconfig.delay_ms(2)
+            if epdconfig.digital_read(self.busy_pin) == 0:
+                return self.ReadBusy(timeout_s)
+        raise TimeoutError("Display did not assert BUSY after refresh command")
 
     def init(self):
         if (epdconfig.module_init() != 0):

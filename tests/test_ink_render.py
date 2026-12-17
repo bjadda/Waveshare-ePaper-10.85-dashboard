@@ -40,6 +40,34 @@ def robot_layout():
 
 
 class PanelRenderer(unittest.TestCase):
+    def test_sleep_preferences_round_trip_separately_from_dark_mode(self):
+        source = project()
+        del source['displayAll']
+        defaults = ink.validate(source)['displayAll']
+        self.assertIs(defaults['sleepEnabled'], False)
+        self.assertEqual((defaults['sleepStart'], defaults['sleepEnd']), ('23:00', '07:00'))
+        for start,end in [('00:00','00:01'), ('23:59','01:00'), ('09:30','15:30')]:
+            with self.subTest(start=start,end=end):
+                source['displayAll'] = dict(mode='schedule', start='21:00', end='06:00',
+                                            sleepEnabled=True, sleepStart=start, sleepEnd=end)
+                saved = ink.validate(source)
+                self.assertEqual(ink.validate(saved), saved)
+                for k,v in source['displayAll'].items():
+                    self.assertEqual(saved['displayAll'][k], v)
+
+    def test_sleep_validation_rejects_ambiguous_times_and_nonbooleans(self):
+        for invalid in (None, 1, 0, 'false', [], {}):
+            with self.subTest(enabled=invalid), self.assertRaises(ValueError):
+                ink.validate(dict(project(), displayAll=dict(sleepEnabled=invalid)))
+        for key in ('sleepStart','sleepEnd'):
+            for invalid in (None, 0, '7:00', ' 07:00', '24:00', '11:60', '1７:00', '07:00:00'):
+                with self.subTest(key=key,value=invalid), self.assertRaises(ValueError):
+                    ink.validate(dict(project(), displayAll={key:invalid}))
+        for enabled in (True,False):
+            with self.subTest(enabled=enabled), self.assertRaises(ValueError):
+                ink.validate(dict(project(), displayAll=dict(sleepEnabled=enabled,
+                                                              sleepStart='12:00', sleepEnd='12:00')))
+
     def test_editor_catalog_and_all_default_screens(self):
         state = ink.validate(project())
         self.assertEqual(ink.validate(state), state)
