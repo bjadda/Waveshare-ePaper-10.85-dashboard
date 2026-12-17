@@ -97,6 +97,19 @@ class Device(unittest.TestCase):
             self.assertFalse(classic['enabled'])
             self.assertEqual(classic['project']['activeSet'],'set-3-4')
 
+    def test_quick_test_requires_setup_and_a_rotation_and_can_be_stopped(self):
+        def apply(source, trial, status=200):
+            return self.request('/apply', dict(**self.stamp(), project=source, trial=trial), status)
+        source=layout()
+        apply(source, True, 400)
+        apply(source, False)
+        self.assertEqual(apply(source, True)['trialAt'] + 120, hub.load(self.root)['started'])
+        apply(source, True, 400)
+        self.assertEqual(apply(source, False)['trialAt'], 0)
+        source['activeSet']='set-3-4'
+        apply(source, True, 400)
+        self.assertEqual(hub.load(self.root)['project']['activeSet'], 'set-1-2')
+
     def test_discover_map_collect_disconnect_and_refresh(self):
         ha=Mock()
         entity={'state':'4100','entity_id':'sensor.grid_import','attributes':{'unit_of_measurement':'W'}}

@@ -75,7 +75,7 @@ def run():
     os.umask(0o077)
     os.environ['PAPERBOARD_SERVICE']='1'
     import main as app
-    from dashboard import dashboard_config, dashboard_defaults, hub, hub_auth, hub_git
+    from dashboard import dashboard_config, dashboard_defaults, hub, hub_auth, hub_git, hub_trial
     config=dashboard_config.load_config(ROOT,dashboard_defaults.dashboard_config_defaults())
     sensors=config['house']['sensors']
     home=home_client(config)
@@ -158,12 +158,19 @@ def run():
                 results.append(dict(label=e['label'],state=raw,unit=e['unit'] or a.get('unit_of_measurement','')))
         return {'entities':results,'error':not results,'connected':bool(results)}
     pending=None
+    clock=hub_trial.PanelClock(ROOT/'hub.json', lambda: hub.load(ROOT))
     def render(epd,fonts=None):
         nonlocal pending
+        try:
+            doc=hub.load(ROOT)
+        except (OSError,ValueError) as exc:
+            logging.warning('Cannot load visual dashboard (%s)', type(exc).__name__)
+            doc={'enabled':False}
+        visual=doc['enabled'] and not config['display'].get('setup')
         offset=time.time()%60
-        if offset>=45:
+        if not visual and offset>=45:
             time.sleep(60-offset)
-        if wants_house():
+        if not visual and wants_house():
             end=time.monotonic()+3
             while samples['home'].get('ts',0)//60 < int(time.time())//60 and time.monotonic()<end:
                 time.sleep(0.1)
@@ -172,11 +179,11 @@ def run():
         app.board_sample=samples.copy()
         profile=None
         try:
-            doc=hub.load(ROOT)
-            if doc['enabled'] and not config['display'].get('setup'):
+            board=clock.begin(doc if visual else {},ts)
+            if visual:
                 app._live_layout(ts)
                 live=hub.fresh(cached('hub-live.json'),hub.signature(app._runtime_config,doc))
-                profile,img=hub.render(doc,live,ts)
+                profile,img=hub.render(doc,live,ts,board=board)
                 if app.DISPLAY.get('orientation') == 180:
                     img=img.rotate(180)
         except Exception as exc:
@@ -202,11 +209,11 @@ def run():
                 img=img.rotate(180)
         current=samples['home']
         pending=(saved,dict(rendered=ts,profile=profile or app.ACTIVE_PROFILE,visual=profile is not None,home=current.get('ts'),weather=samples['weather'].get('ts'),
-                           valid=sum(current.get(k) is not None for k in sensors),sensors=len(sensors)))
+                           trialStep=clock.step,valid=sum(current.get(k) is not None for k in sensors),sensors=len(sensors)))
         return img
     def transfer(epd,buf,counter):
         nonlocal pending
-        result=original_transfer(epd,buf,counter)
+        result=original_transfer(epd,buf,600 if clock.full else counter)
         if pending is not None:
             frame,meta=pending
             pending=None
@@ -243,7 +250,7 @@ def run():
         threading.Thread(target=poll,args=('extras',read_extras,60,0,30),daemon=True).start()
         if sensors:
             threading.Thread(target=poll,args=('home',read,60,first),daemon=True).start()
-    app.main()
+    app.main(wait_for_refresh=clock.wait)
 
 if __name__=='__main__':
     run()

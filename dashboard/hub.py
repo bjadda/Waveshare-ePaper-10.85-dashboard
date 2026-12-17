@@ -6,7 +6,7 @@ import json
 import re
 import time
 
-from dashboard import hub_auth, hub_git, hub_sources, ink_render, house_forecast
+from dashboard import hub_auth, hub_git, hub_sources, hub_trial, ink_render, house_forecast
 from dashboard.access import atomic
 
 def digest(data):
@@ -90,6 +90,7 @@ def view(app, config, doc):
     links = config['integrations']
     ha, gh = links['homeassistant'], links['github']
     return dict(revision=app.revision(config), version=digest(doc), project=doc['project'],
+                trialAt=doc.get('trialAt', 0),
                 bindings=doc['bindings'], enabled=doc['enabled'], started=doc['started'],
                 catalog=hub_sources.catalog(), setup=config['display']['setup'],
                 ha=dict(available=app.paperboard.paired(), active=config['house']['paired'] or bool(ha['token']),
@@ -247,12 +248,17 @@ def post(app, handler, route, req):
                 updated['house']['labels'][key] = label
     elif action == 'apply':
         update_project(doc, req['project'])
+        trial = req.get('trial') is True
+        if trial and old['display']['setup']:
+            raise ValueError('Finish setup before starting a rotation test.')
+        hub_trial.schedule(doc, trial, time.time())
         if old['display']['setup']:
             updated = copy.deepcopy(old)
             updated['display']['setup'] = False
     elif action == 'import':
         return handler.response(200, dict(project=ink_render.validate(req['project'])))
     elif action == 'classic':
+        doc.pop('trialAt', None)
         doc['enabled'] = False
     else:
         return handler.response(404, {})

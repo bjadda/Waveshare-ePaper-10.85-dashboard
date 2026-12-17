@@ -1537,7 +1537,7 @@ def render_preview(config, state=None, profile=None, now=None):
 
 
 # --- MAIN LOOP ---
-def main():
+def main(wait_for_refresh=None):
     auth_strava()
     auth_claude()
     auth_openai()
@@ -1588,8 +1588,11 @@ def main():
             except Exception:
                 logging.exception("Unexpected error in main")
 
-            elapsed = time.monotonic() - start_time
-            time.sleep(max(5, 60 - elapsed))
+            if wait_for_refresh:
+                wait_for_refresh(start_time)
+            else:
+                elapsed = time.monotonic() - start_time
+                time.sleep(max(5, 60 - elapsed))
 
     except KeyboardInterrupt:
         try:
