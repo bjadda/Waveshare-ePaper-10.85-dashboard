@@ -30,6 +30,14 @@ Use **Save profiles** and **Import profiles** to transfer layouts. Earlier edita
 
 After setup, include at least two dashboards in the active profile and choose **Apply to Pi → Apply with 2-minute quick test**. The Pi saves your profiles, then advances every 10 seconds for two minutes, even if you close the browser. It restarts at the first dashboard using the saved durations. Applying normally also ends a test early. Full refreshes at the start, midpoint and end help clear residual ink. Data collection continues on its regular schedule. Reserve the short test for checking layouts.
 
+### Overnight sleep
+
+Open **Global settings → Overnight sleep** and set **Sleep at** and **Wake at**. Save settings and choose **Apply to Pi**. The switch starts off. The Pi uses its own local time zone, shown alongside the controls. Pick different times. An interval can cross midnight. The schedule is shared across the saved profiles and stays active when you switch to the classic display. It takes priority over dark mode and rotation tests.
+
+At bedtime the controller clears to white once, switches off the drive rails, enters deep sleep and drops the HAT power line. The Pi and editor stay online. The display process checks the clock and saved configuration throughout the night, including after a restart or clock correction. In the morning it restores the dashboard due in the active rotation with a full refresh. A daylight-saving time skipped in spring advances to the next valid minute. A repeated time in autumn uses the first occurrence.
+
+To wake early, disable overnight sleep and apply from a signed-in browser or the SSH launcher. A configured password also works while sleeping. The screen cannot show pairing codes while asleep. Use a working time source on the Pi, especially after power loss on boards without a battery-backed clock. If the Pi loses power before bedtime, the last picture stays visible. Scheduled blanking cannot guarantee privacy.
+
 ### Standby and panel care
 
 Paperboard switches off the display drive voltages after each transfer. The ink remains visible while the Pi stays online. **Connections** reports the last successful refresh type and standby time. This confirms the command and the controller's ready signal. A voltage measurement requires hardware.
@@ -37,6 +45,14 @@ Paperboard switches off the display drive voltages after each transfer. The ink 
 For normal use, set the rotation to five minutes or longer. Dashboard changes use a full waveform, which flashes briefly. The clock updates once a minute, with up to five partial refreshes in a row. These are Paperboard defaults. The [Waveshare manual](https://www.waveshare.com/wiki/10.85inch_e-Paper_HAT%2B_Manual) recommends full refreshes after several partial updates, switching the panel off between updates and clearing to white before extended storage. Its FAQ exempts partial-capable displays from the general three-minute interval.
 
 Paperboard splits the black-and-white frame from (0, 0) to (1360, 480), exclusive of the end coordinates, at x = 680. After BUSY releases, both old-image buffers are synchronized before the [power-off command](https://files.waveshare.com/wiki/10.85inch_e-Paper_HAT%2B/10.85inch_e-Paper.pdf#page=20). Each controller keeps its 85 bytes per row in standby. The original Zero W reinitializes partial mode before every partial update. Other supported Pis use power-on between partials. A transfer fault releases HAT power and forces a full refresh on retry.
+
+### If a refresh fails
+
+The display driver checks that BUSY goes low and then releases during a refresh. The transfer timeout is 30 seconds for a partial refresh and 35 seconds for a full refresh or clear. A fault drops the HAT power line before closing SPI. The display retries with a full initialization after one minute, three minutes, then fifteen minutes for continued failures.
+
+The installer configures a separate [systemd service watchdog](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html#WatchdogSec=) for the display loop. If the process stops making progress for 60 seconds, systemd terminates it, attempts to pull the HAT power line low and restarts the display service. The stop hook uses BCM18 on the supported Zero boards with the Waveshare 10.85-inch black-and-white HAT+. Keep that pin dedicated to the display. No host reboot or independent electrical cutoff is configured. These software timeouts are recovery choices, not manufacturer's damage thresholds.
+
+If the controller repeatedly fails, shut down the Pi and disconnect power before inspecting the cable or HAT. A frozen operating system, defective power switch, or failed supply can defeat software protection. Use an independent hardware cutoff if a guaranteed maximum on-time is required.
 
 ## Optional GitHub App for distributors
 

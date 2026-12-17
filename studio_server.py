@@ -23,7 +23,7 @@ import paperboard
 from dashboard import dashboard_config as cfg, dashboard_defaults, house_readings
 from dashboard.access import Access, AUTH, PAIR_DIR, COOKIE
 from dashboard import board_config, board_icons, boards
-from dashboard import hub, hub_auth, hub_git
+from dashboard import hub, hub_auth, hub_git, panel_sleep
 
 ROOT=Path(__file__).resolve().parent
 DATA=Path(os.environ.get('PAPERBOARD_DATA',str(ROOT)))
@@ -215,6 +215,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if not isinstance(j,dict): return self.response(400,{})
             route=urlsplit(self.path).path
             if route=='/api/code':
+                if panel_sleep.scheduled(hub.load(DATA), time.time()):
+                    return self.response(423,dict(error='Display asleep. Use an existing sign-in or the local SSH launcher, or request a code after wake-up.'))
                 ACCESS.request_code()
                 return self.response(200,dict(ok=True))
             if route=='/api/login':

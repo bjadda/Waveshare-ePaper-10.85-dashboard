@@ -20,7 +20,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from PIL import Image, ImageDraw, ImageOps, ImageEnhance
-from dashboard import dashboard_config, dashboard_defaults, dashboard_registry, dashboard_widgets, presentation
+from dashboard import panel_guard, dashboard_config, dashboard_defaults, dashboard_registry, dashboard_widgets, presentation
 from logging.handlers import RotatingFileHandler
 
 # --- SYSTEM LIMITS ---
@@ -304,23 +304,54 @@ def display_watchdog(seconds):
         signal.alarm(0)
 
 
+_in_transfer = False
+_stop_requested = False
+
+
+def request_stop(signum, frame):
+    global _stop_requested
+    _stop_requested = True
+    if not _in_transfer:
+        raise SystemExit(0)
+
+
 @contextmanager
-def panel_transfer(epd, seconds):
-    # Each initializer powers the panel on. Only acknowledge the frame once
-    # old-image RAM has been synchronized and standby has finished.
+def panel_transfer(epd, seconds, deep=False):
+    """Finish the current waveform before a normal stop. Cut power on faults."""
+    global _in_transfer
+    panel_guard.notify()
+    _in_transfer = True
     try:
         with display_watchdog(seconds):
             yield
-            epd.power_off()
+            if deep:
+                epd.sleep()  # includes POF, BUSY, deep sleep and HAT power-down
+            else:
+                epd.power_off()
     except BaseException:
-        epd.abort_transfer()
+        try:
+            epd.abort_transfer()
+        except Exception as exc:
+            # Give the independent stop hook a chance to force PWR low.
+            raise SystemExit(1) from exc
         raise
+    finally:
+        _in_transfer = False
+        if _stop_requested:
+            raise SystemExit(0)
+
+
+def clear_display(epd, deep=False):
+    with panel_transfer(epd, 35, deep=deep):
+        if epd.init() == -1:
+            raise OSError("Panel initialization failed")
+        epd.Clear()
 
 
 def refresh_display(epd, buf, counter):
     if counter >= MAX_PARTIALS:
         logging.info("Full Refresh cycle")
-        with panel_transfer(epd, 90):
+        with panel_transfer(epd, 35):
             if epd.init() == -1:
                 raise OSError("Panel initialization failed")
             epd.display(buf)
@@ -1552,7 +1583,7 @@ def render_preview(config, state=None, profile=None, now=None):
 
 
 # --- MAIN LOOP ---
-def main(wait_for_refresh=None):
+def main(wait_for_refresh=None, sleep_due=None):
     auth_strava()
     auth_claude()
     auth_openai()
@@ -1560,15 +1591,17 @@ def main(wait_for_refresh=None):
     roborock_user_data = auth_roborock(ROBOROCK_CONF['EMAIL'])
 
     signal.signal(signal.SIGALRM, timeout_handler)
+    signal.signal(signal.SIGTERM, request_stop)
     epd10in85 = load_display_driver()
 
     try:
         epd = epd10in85.EPD()
-        with panel_transfer(epd, 90):
-            if epd.init() == -1:
-                raise OSError("Panel initialization failed")
-            epd.Clear()
-        time.sleep(1)
+        panel_guard.notify(ready=True)
+        # The night path does its own single full clear before deep sleep.
+        blanked = not (sleep_due and sleep_due())
+        if blanked:
+            clear_display(epd)
+            time.sleep(1)
 
         t_data = threading.Thread(target=update_data_thread)
         t_data.daemon = True
@@ -1579,13 +1612,13 @@ def main(wait_for_refresh=None):
             t_robo.daemon = True
             t_robo.start()
 
-        refresh_counter = 0
+        refresh_counter = 0 if blanked else MAX_PARTIALS
 
         while True:
             start_time = time.monotonic()
             try:
                 # On the original Zero W the CPU can spend several seconds on
-                # rendering. Only the hardware transfer needs a watchdog.
+                # rendering. The transfer has its own shorter timeout.
                 buf = epd.getbuffer(render_screen(epd))
                 refresh_counter = refresh_display(epd, buf, refresh_counter)
                 del buf
@@ -1610,12 +1643,10 @@ def main(wait_for_refresh=None):
                 time.sleep(max(5, 60 - elapsed))
 
     except KeyboardInterrupt:
-        try:
-            signal.alarm(0)
-            epd10in85.epdconfig.module_exit(cleanup=True)
-        except:
-            pass
-        exit()
+        raise SystemExit(0)
+    finally:
+        signal.alarm(0)
+        epd10in85.epdconfig.module_exit(cleanup=True)
 
 
 if __name__ == '__main__':

@@ -93,7 +93,8 @@ class ZeroDisplayTests(unittest.TestCase):
                 panel.partFlag0 = panel.partFlag1 = 1
                 panel.send_data2_M, panel.send_data2_S = Mock(), Mock()
                 panel.send_command_ALL = Mock()
-                panel.display_Partial(source, x0, 1, x1, 3)
+                with patch.object(hardware, 'digital_read', side_effect=[1, 0, 0, 1]):
+                    panel.display_Partial(source, x0, 1, x1, 3)
                 panel.send_command_ALL.assert_called_once_with(0x12)
                 # New data first, then a copy for the next refresh.
                 for write, data in ((panel.send_data2_M, left), (panel.send_data2_S, right)):
@@ -104,6 +105,22 @@ class ZeroDisplayTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.panel.display_Partial(b"A", 672, 0, 688, 1)
         self.panel.TurnOnDisplay.assert_not_called()
+
+    def test_busy_stuck_high_is_not_a_completed_refresh(self):
+        self.panel.send_command_ALL=Mock()
+        with patch.object(hardware, 'digital_read', return_value=1):
+            with self.assertRaisesRegex(TimeoutError,'did not assert BUSY'):
+                self.panel.TurnOnDisplay()
+
+    def test_deep_sleep_command_order(self):
+        record=Mock()
+        self.panel.send_command_ALL=record.command
+        self.panel.send_data_ALL=record.data
+        self.panel.ReadBusy=record.ready
+        with patch.object(hardware,'module_exit',record.cut):
+            self.panel.sleep()
+        self.assertEqual(record.mock_calls, [call.command(2),call.ready(timeout_s=5),
+                                             call.command(7),call.data(0xA5),call.cut()])
 
     def test_busy_timeout_does_not_commit_failed_frame(self):
         elapsed_ms = 0
@@ -122,7 +139,7 @@ class ZeroDisplayTests(unittest.TestCase):
             clock.monotonic.side_effect = lambda: elapsed_ms / 1000
             with self.assertRaises(TimeoutError):
                 panel.display_Partial(b"AB", 672, 0, 688, 1)
-            self.assertAlmostEqual(elapsed_ms, 12_100, delta=100)
+            self.assertAlmostEqual(elapsed_ms, 12_002, delta=100)
             panel.send_data2_M.assert_called_once_with(b"A")
             panel.send_data2_S.assert_called_once_with(b"B")
             elapsed_ms = 0

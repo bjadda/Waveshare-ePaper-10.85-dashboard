@@ -43,12 +43,18 @@ def check(started):
             ready = web_ready()
         if ready and FRAME.is_file():
             try:
-                rendered = json.loads(FRAME.read_text())["rendered"]
-                fresh = started <= rendered <= time.time()
+                meta = json.loads(FRAME.read_text())
+                rendered = meta['rendered']
+                parked = meta.get('sleepAt') if meta.get('sleeping') else meta.get('standbyAt')
+                fresh = started <= rendered <= parked <= time.time() and not meta.get('fault')
             except (OSError, KeyError, ValueError, TypeError):
                 fresh = False
             if fresh and web_ready():
                 subprocess.run(["systemctl", "is-active", "--quiet", WATCH], check=True)
+                watchdog = subprocess.check_output(["systemctl", "show", "--property=WatchdogUSec",
+                                                     "--value", PANEL], text=True).strip()
+                if watchdog in ("", "0", "0s", "infinity"):
+                    raise SystemExit("The display watchdog is disabled.")
                 return
         time.sleep(3)
     raise SystemExit("Timed out waiting for dashboard startup.")

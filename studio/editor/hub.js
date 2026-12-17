@@ -131,8 +131,7 @@ function hubOpen(){
   return '<button data-hb="'+route+'" class="hbCard" data-state="'+state+'"><i>'+ico(icon)+'</i><span><strong>'+safe(title)+'</strong><small>'+safe(desc)+'</small></span><em>'+safe(note)+'</em></button>'
  };
  const first=hub.setup||!hub.project;
- const panel=hub.readings.frame;
- const standby=panel?.standbyAt?'<small>Last '+(panel.refreshKind==='full'?'full':'partial')+' refresh · Standby at '+safe(new Date(panel.standbyAt*1000).toLocaleTimeString())+'</small>':'';
+ const standby='<small id="hbPanelStatus">'+safe(panelStatus())+'</small>';
  hbPage(first?'Connect your display':'Integration Hub',first?'Connect once, check your readings, then choose what to show.':'Shared by every profile and dashboard on this Pi.',
  '<div class="hbSummary"><div><b>'+live.length+' live readings</b><small>'+safe(ago(hub.readings.ts))+' · '+(hub.enabled?'Visual profiles active':'Current display preserved')+'</small>'+standby+'</div>'+hubButton('library','Data library '+ico('right'),'bordered')+'</div>'+
  '<div class="hbCards">'+card('homeassistant','Home Assistant','house',hub.ha.active?'Find devices and review mappings':'Pair once for all your home devices',hub.ha.active,n('homeassistant'),'ha')+
@@ -313,18 +312,46 @@ function selectHints(){
 }
 const trialRunning=()=>hub.enabled&&hub.trialAt>0&&hub.started>Date.now()/1000;
 const trialNotice=()=> 'Quick test · Saved timing resumes at '+new Date(hub.started*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+function panelMessage(){
+ const frame=hub.readings.frame;
+ if(frame?.fault)return 'Display error · Check your Pi';
+ if(!frame?.sleeping)return '';
+ const current=screenState(),end=hub.project?.displayAll?.sleepEnd;
+ return current==='Screen sleeping'&&validHM(end)?current+' · Wakes at '+end+' on Pi time':current
+}
+function panelStatus(){
+ const f=hub.readings.frame;
+ return panelMessage()||(f?.standbyAt?'Last '+(f.refreshKind==='full'?'full':'partial')+' refresh · Standby at '+new Date(f.standbyAt*1000).toLocaleTimeString():'')
+}
+const testBlocked=()=>panelAsleep()||sleepDue(state.displayAll,piTime());
+function updateSleepConfirmation(){
+ const message=$('hbSleepNote');if(!message)return;
+ const sleep=state.displayAll,asleep=screenState()==='Screen sleeping',due=sleepDue(sleep,piTime());
+ message.hidden=!sleep.sleepEnabled&&!asleep;
+ message.textContent=due?'During sleep the screen is white. Rotation resumes at '+sleep.sleepEnd+' on Pi time with a full refresh.':
+  asleep?'Apply to wake the display with a full refresh and resume normal rotation.':
+  'Overnight sleep · '+sleep.sleepStart+'–'+sleep.sleepEnd+' on Pi time, across all profiles.';
+ const test=hb.querySelector('[data-hb="trial"]');
+ if(test&&!hb.querySelector('[data-hb="send"]')?.disabled){
+  test.disabled=testBlocked();
+  $('hbTrialHint').textContent=test.disabled?'Quick test is unavailable during sleep. Wake the display first or wait for the scheduled refresh.':
+   'Quick test saves your profiles and shows each dashboard for 10 seconds. After 2 minutes the Pi automatically resumes your saved timing. Apply again to stop early.'
+ }
+}
 function confirmSend(){
  const p=activeProfile(),testing=trialRunning();
  hbPage('Apply to display',p.label+' · '+profileSummary(p),
   '<div class="hbSteps"><img alt="Preview on Pi" class="hbPaper" src="'+$('paper').toDataURL()+'">'+
   '<div class="hbOrder">'+p.order.map((k,i)=>'<div><b>'+String(i+1).padStart(2,'0')+' &nbsp; '+safe(pname(k))+'</b><span>'+(p.order.length===1?'Fixed':lengthOf(p,k)+' min')+'</span></div>').join('')+'</div>'+
-  hubHint('Saves all profiles to the Pi and shows the active profile at the next refresh. Unavailable readings stay blank. The classic layouts remain available.')+
+  hubHint('Saves all profiles to the Pi. Unavailable readings stay blank. The classic layouts remain available.')+
+  '<p class="hbHint" id="hbSleepNote" hidden></p>'+
   (testing?hubHint(trialNotice()+'. Apply now to stop the test and use your saved timing.'):'')+
   hubButton('send',testing?'Apply and stop quick test':'Apply '+safe(p.label)+' to Pi','primary')+
   (p.order.length>1&&hub.setup?hubHint('Apply once to finish setup. You can then run a 2-minute quick test.'):
    p.order.length>1&&!testing?hubButton('trial','Apply with 2-minute quick test','bordered')+
-   hubHint('Quick test saves your profiles and shows each dashboard for 10 seconds. After 2 minutes the Pi automatically resumes your saved timing. Apply again to stop early.'):'')+
+   '<p class="hbHint" id="hbTrialHint"></p>':'')+
   '</div>',null)
+ updateSleepConfirmation()
 }
 async function mutate(route,body){
  hbStatus('Checking and saving on the Pi…');
@@ -334,7 +361,7 @@ async function mutate(route,body){
  hub=updated;hFrames.clear();hubGroups();
  if(route==='apply'){
   sessionStorage.removeItem(piDraft);
-  $('saved').textContent=trialRunning()?trialNotice():'Saved on Pi · Waiting for next display refresh';
+  $('saved').textContent=panelMessage()||(trialRunning()?trialNotice():'Saved on Pi · Waiting for next display refresh');
   hb.close();toast(trialRunning()?'Quick test · 10 seconds per dashboard for 2 minutes':'Saved to Pi · '+activeProfile().label);return
  }
  hubOpen();hbStatus(updated.retired===false?'Disconnected locally. Revoke the previous Paperboard session in Home Assistant.':'Saved. The Pi may take up to 90 seconds to collect new readings.');
@@ -412,6 +439,7 @@ async function hbAction(id,b){
  case 'moreSensors':hbLimit+=40;return mapRows();
  case 'saveMap':return mutate('bindings',{bindings:hbMap,labels:hbLabels});
  case 'send':case 'trial':{
+  if(id==='trial'&&testBlocked())throw Error('Quick test is unavailable during sleep.');
   const other=hb.querySelector(id==='trial'?'[data-hb="send"]':'[data-hb="trial"]');
   if(other)other.disabled=true;
   try{
@@ -428,13 +456,22 @@ async function hbAction(id,b){
 async function liveCheck(){
  if(document.hidden||!onPi)return;
  try{
-  const currentVersion=hub.version,old=hub.readings.ts,data=await hubRequest('/readings');
+  const currentVersion=hub.version,old=hub.readings.ts,clock=piTime(),data=await hubRequest('/readings');
   if(currentVersion!==hub.version)return;
   hub.readings=data;
+  if(dd.open){
+   if(clock!==piTime()&&ddTab==='paper'&&ddPreviewTime===null)ddScreen();
+   else sleepControls()
+  }
+  if(hb.open){
+   updateSleepConfirmation();
+   if($('hbPanelStatus'))$('hbPanelStatus').textContent=panelStatus()
+  }
   if(hub.enabled&&JSON.parse(sessionStorage.getItem(piDraft)||'null')?.version!==hub.version){
-   if(trialRunning())$('saved').textContent=trialNotice();
+   if(panelMessage())$('saved').textContent=panelMessage();
+   else if(trialRunning())$('saved').textContent=trialNotice();
    else if(data.frame?.visual&&data.frame.rendered>=hub.started)$('saved').textContent='On display · '+(D.profiles[data.frame.profile]?pname(data.frame.profile):'Visual profile')+' · '+ago(data.frame.rendered);
-   else if(hub.trialAt)$('saved').textContent='Saved timing resumed · Waiting for next display refresh'
+   else $('saved').textContent='Saved on Pi · Waiting for next display refresh'
   }
   if(old!==data.ts||data.ts&&Date.now()/1000-data.ts>180){
     hubGroups();paint();refreshRail();if(hb.open&&$('hbBody').querySelector('.hbSummary'))hubOpen()
@@ -451,7 +488,7 @@ function mountHub(){
  hb.onclick=async e=>{
   const b=e.target.closest('button[data-hb]');if(!b||b.disabled)return;
   b.disabled=true;hbStatus('');
-  try{await hbAction(b.dataset.hb,b)}catch(err){hbStatus(err.message||'Please try again.',true)}finally{b.disabled=false}
+  try{await hbAction(b.dataset.hb,b)}catch(err){hbStatus(err.message||'Please try again.',true)}finally{b.disabled=false;if(hb.open)updateSleepConfirmation()}
  };
  const btn=document.createElement('button');btn.id='hubApply';btn.className=onPi?'primary':'bordered';
  btn.innerHTML=onPi?'Apply to Pi':'Connect Pi';btn.onclick=onPi?confirmSend:hubOpen;
@@ -460,7 +497,7 @@ function mountHub(){
  document.querySelector('#fieldHint span').textContent='Readings come from your Pi. Use Connections to link another sensor. A dash means no current value.';
  $('demoBtn').onclick=hubOpen;$('demoBtn').setAttribute('aria-label','Connections · Integration Hub');
  const draft=JSON.parse(sessionStorage.getItem(piDraft)||'null'),hasDraft=draft&&draft.version===hub.version;
- $('saved').textContent=hasDraft?(draft.imported?'Imported draft':'Draft')+' · Apply to update the display':trialRunning()?trialNotice():hub.enabled?'Saved on Pi':'Draft · Apply to show this profile';
+ $('saved').textContent=hasDraft?(draft.imported?'Imported draft':'Draft')+' · Apply to update the display':panelMessage()||(trialRunning()?trialNotice():hub.enabled?'Saved on Pi':'Draft · Apply to show this profile');
  $('projectBox').querySelector('small').textContent='Includes layouts, timing and display settings. Credentials and live readings stay on the Pi.';
  for(const x of $$('[data-dtab=sample]'))x.hidden=true;
  hubGroups();
