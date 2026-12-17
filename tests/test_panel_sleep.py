@@ -125,12 +125,14 @@ class Schedule(unittest.TestCase):
             hub_trial.schedule(doc,True,at(1,'21:59:30'))
             hub.save(root,doc)
             p=Mock(width=1360,height=480)
-            def simulate(wait_for_refresh):
+            def simulate(wait_for_refresh,sleep_due):
                 def draw(ts):
                     with patch.object(time,'time',return_value=ts):
                         frame=app.render_screen(p)
                         app.refresh_display(p,frame.tobytes(),0)
                         return paperboard.cached('last.json')
+                with patch.object(time,'time',return_value=at(1,'22:00:01')):
+                    self.assertTrue(sleep_due())
                 night=draw(at(1,'22:00:01'))
                 self.assertEqual(p.mock_calls,[call.init(),call.Clear(),call.sleep()])
                 self.assertTrue(night['sleeping'])
@@ -149,10 +151,7 @@ class Schedule(unittest.TestCase):
                 self.assertEqual(morning['refreshKind'],'full')
                 p.display.assert_called_once()
                 p.power_off.assert_called_once()
-                self.assertEqual(draw(at(2,'06:30:14'))['refreshKind'],'unchanged')
-                changed=draw(at(2,'06:31:04'))
-                self.assertEqual(changed['refreshKind'],'partial')
-                self.assertTrue(0 < changed['refreshPixels'] < 1360*480)
+                self.assertEqual(draw(at(2,'06:31:04'))['refreshKind'],'partial')
             for key in ('house_renderer','render_screen','refresh_display','update_data_thread','fetch_homeassistant_data','board_sample','house_outlook'):
                 ctx.enter_context(patch.object(app,key,getattr(app,key,None),create=True))
             ctx.enter_context(patch.multiple(paperboard,ROOT=root,RAM=root,home_client=Mock(),threading=Mock()))

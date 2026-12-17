@@ -106,43 +106,6 @@ class ZeroDisplayTests(unittest.TestCase):
             self.panel.display_Partial(b"A", 672, 0, 688, 1)
         self.panel.TurnOnDisplay.assert_not_called()
 
-    def test_moved_regions_seed_old_ram_and_share_one_busy_cycle(self):
-        panel = self.panel
-        old, new = bytearray(81600), bytearray(81600)
-        for row in (301,302):
-            for base, letter in ((2,1),(85+71,4)):
-                pos = row*170+base
-                old[pos] = letter+row-301
-                new[pos] = old[pos]+10
-        record=Mock()
-        for key in ('send_command_M','send_command_S','send_data_M','send_data_S',
-                    'send_data2_M','send_data2_S','TurnOnDisplay'):
-            setattr(panel,key,getattr(record,key))
-        from dashboard.panel_regions import windows
-        boxes = windows(old,new)
-        panel.display_regions(old,new,boxes)
-        expected=[]
-        for side, x, a, b in (('M',16,1,2),('S',568,4,5)):
-            cmd=getattr(call,'send_command_'+side)
-            data=getattr(call,'send_data_'+side)
-            block=getattr(call,'send_data2_'+side)
-            expected.extend([cmd(0x61),data(0),data(8),data(0),data(2),
-                             cmd(0x62),data(x>>8),data(x&255),data(1),data(45),
-                             cmd(0x10),block(bytes((a,b))),cmd(0x13),block(bytes((a+10,b+10)))])
-        expected.append(call.TurnOnDisplay(timeout_s=12))
-        self.assertEqual(record.mock_calls,expected+[
-            call.send_command_M(0x10),call.send_data2_M(bytes((11,12))),
-            call.send_command_S(0x10),call.send_data2_S(bytes((14,15)))])
-        record.reset_mock()
-        panel.TurnOnDisplay.side_effect=TimeoutError()
-        with self.assertRaises(TimeoutError):
-            panel.display_regions(old,new,boxes)
-        self.assertEqual(record.mock_calls,expected)
-        record.reset_mock()
-        with self.assertRaises(ValueError):
-            panel.display_regions(old,new,(boxes[0],(678,301,688,303)))
-        self.assertEqual(record.mock_calls,[])
-
     def test_busy_stuck_high_is_not_a_completed_refresh(self):
         self.panel.send_command_ALL=Mock()
         with patch.object(hardware, 'digital_read', return_value=1):

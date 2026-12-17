@@ -321,12 +321,7 @@ function panelMessage(){
 }
 function panelStatus(){
  const f=hub.readings.frame;
- const message=panelMessage();
- if(message||!f?.standbyAt)return message;
- const when=new Date(f.standbyAt*1000).toLocaleTimeString();
- if(f.refreshKind==='unchanged')return 'Unchanged · Still in standby at '+when;
- const area=f.refreshKind==='partial'&&f.refreshPixels?' · '+Math.ceil(f.refreshPixels*100/(1360*480))+'% of panel':'';
- return 'Last '+(f.refreshKind==='full'?'full':'partial')+' refresh'+area+' · Standby at '+when
+ return panelMessage()||(f?.standbyAt?'Last '+(f.refreshKind==='full'?'full':'partial')+' refresh · Standby at '+new Date(f.standbyAt*1000).toLocaleTimeString():'')
 }
 const testBlocked=()=>panelAsleep()||sleepDue(state.displayAll,piTime());
 function updateSleepConfirmation(){

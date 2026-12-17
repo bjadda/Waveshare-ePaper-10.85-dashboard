@@ -63,9 +63,7 @@ Use `bash install-dashboard.sh --defaults` for a fresh install without prompts. 
 
 Re-running the installer updates a clean `main` checkout at `~/dashboard` and keeps your configuration. Run it again after enabling Bambu or Roborock or adding a Gmail `token.json` to install their optional libraries.
 
-The first dashboard and normal dashboard changes use a full refresh. Between changes, Paperboard compares the packed pixels with the last successful frame. Each half gets its own byte-aligned rectangle covering the changed columns, with a common range of rows. An unchanged half uses one byte of matching old and new data per row because both controllers share the refresh command. The editor reports the area addressed, including any space between changed values. An unchanged frame stays in standby.
-
-On the original Zero W, each partial refresh resets the controller first. The Zero 2 W reuses partial mode. Each update loads the previous and current pixels for the selected windows. The next update uses a full refresh after five partials, a transfer fault or a day without a full refresh. The overnight white clear and full wake refresh take priority.
+On the original Zero W, each partial refresh resets the controller first. The Zero 2 W reuses partial mode. A stuck BUSY signal triggers a full refresh on the next cycle.
 
 ## Case And Assembly
 
