@@ -3782,7 +3782,7 @@ function openPanel(key){
  const t=sel(),titles={size:'Position and size',swap:'Swap with'};
  $('drawerTitle').textContent=titles[panel];
  if(panel==='size'){
-  $('options').innerHTML='<form class="form" id="sizeForm">'+[['x','Column',1,t.x+1,22],['y','Row',1,t.y+1,7],['w','Width',3,t.w,24],['h','Height',2,t.h,8]].map(([key,title,min,value,max])=>'<label>'+title+'<input name="'+key+'" type="number" min="'+min+'" max="'+max+'" value="'+value+'" required></label>').join('')+'<button class="primary">Done</button></form><small>24 columns × 8 rows. Use arrows to move a focused tile or Shift + arrows to resize.</small>'
+  $('options').innerHTML='<form class="form" id="sizeForm">'+[['x','Column',1,t.x+1,22],['y','Row',1,t.y+1,7],['w','Width',3,t.w,24],['h','Height',2,t.h,8]].map(([key,title,min,value,max])=>'<label>'+title+'<input name="'+key+'" type="number" min="'+min+'" max="'+max+'" value="'+Number(value)+'" required></label>').join('')+'<button class="primary">Done</button></form><small>24 columns × 8 rows. Use arrows to move a focused tile or Shift + arrows to resize.</small>'
  }
  if(panel==='swap')$('options').innerHTML='<div id="swapList">'+tiles().map((v,i)=>i===index?'':'<button class="bordered" data-to="'+i+'">'+ico(icon(v))+safe(name(v))+'</button>').join('')+'</div>';
  if($('drawer').getBoundingClientRect().bottom>innerHeight)$('drawer').scrollIntoView({behavior:'smooth',block:'nearest'})
@@ -3947,7 +3947,7 @@ function showInclude(){
  btn.hidden=!!playing;
  btn.setAttribute('aria-pressed',String(on));
  const minutes=state.durations?.[current]||state.minutes;
- btn.innerHTML=ico(on?'repeat':'plus')+(on?fixed?'Fixed':'In rotation · '+minutes+' min':'Add to rotation');
+ btn.innerHTML=ico(on?'repeat':'plus')+(on?fixed?'Fixed':'In rotation · '+Number(minutes)+' min':'Add to rotation');
  btn.title=on?(fixed?'Choose another dashboard to start a rotation':'Remove '+pname(current)+' from rotation'):'Add '+pname(current)+' to rotation'
 }
 $('include').onclick=()=>{
@@ -4725,13 +4725,13 @@ function styleDetails(entry,guide){
  const themeGuide={daylight:'Rounded type and wave dividers. Open Daylight for the sun and moon over the lake.',dashboard:'Compact numerals and ruled columns. Open Detail view for sixteen readings.',grove:'Leaf dividers, serif numbers and dotted meters. Open the Grove dashboard for the temperature tree.',orbit:'Star dividers, uppercase labels and slim meters. Open the Orbit dashboard for the moving satellites.'};
  const s=guide?entry.style:stDraft;
  const example=exampleName(entry.example);
- const css=(id,weight)=>'font-family:&quot;'+FAMILIES[id]+'&quot;,sans-serif;font-weight:'+weight;
+ const css=(id,weight)=>'font-family:&quot;'+safe(Object.hasOwn(FAMILIES,id)?FAMILIES[id]:'sans-serif')+'&quot;,sans-serif;font-weight:'+([400,600,700].includes(Number(weight))?Number(weight):400);
  const yes=state.favourites.some(f=>f.id===entry.id);
  $('stDescription').innerHTML=
   '<div class="st-kicker">'+safe(guide?'Style guide  /  '+example:entry.tag||'Saved style')+'</div>'+
   '<h3 class="st-name" style="'+css(s.font,700)+'">'+safe(entry.name)+'</h3>'+
-  '<div class="st-sample"><div style="'+css(s.label,700)+'">'+(s.caps?'LIVING ROOM':'Living room')+'</div><strong style="'+css(s.font,s.weight)+'">'+num(demo.living)+'°C</strong>'+
-  '<div style="'+css(s.body,400)+'">Bedroom &nbsp; '+num(demo.bedroom)+'°C</div></div>'+
+  '<div class="st-sample"><div style="'+css(s.label,700)+'">'+(s.caps?'LIVING ROOM':'Living room')+'</div><strong style="'+css(s.font,s.weight)+'">'+safe(num(demo.living))+'°C</strong>'+
+  '<div style="'+css(s.body,400)+'">Bedroom &nbsp; '+safe(num(demo.bedroom))+'°C</div></div>'+
   '<p>'+safe((!guide&&themeGuide[entry.id])||entry.why||'Use this saved combination on another tile or across multiple dashboards.')+'</p>'+
   (guide?'<h4>Layout notes</h4><p>'+safe(entry.tip)+'</p>':'')+
   '<dl>'+[['Readings',FAMILIES[s.font]],['Labels',FAMILIES[s.label]],['Details',FAMILIES[s.body]],['Columns',LINES[s.vertical]],['Rows',LINES[s.horizontal]],['Meters',BARS[s.progress]]].map(([k,v])=>'<div><dt>'+k+'</dt><dd>'+safe(v)+'</dd></div>').join('')+'</dl>'+
@@ -4819,7 +4819,7 @@ $('stApply').onclick=()=>{
  toast((partAppliedText())+' · Undo available')
 };
 const selectControl=(key,label,choices)=>'<label class="st-select"><span>'+label+'</span><select data-setting="'+key+'">'+Object.entries(choices).map(([id,n])=>'<option value="'+id+'" '+(String(stDraft[key])===id?'selected':'')+'>'+safe(n)+'</option>').join('')+'</select></label>';
-const rangeControl=(key,label,min,max,unit,step=1)=>'<label class="st-range"><span>'+label+'</span><output>'+stDraft[key]+unit+'</output><input data-setting="'+key+'" data-unit="'+unit+'" type="range" min="'+min+'" max="'+max+'" step="'+step+'" value="'+stDraft[key]+'"></label>';
+const rangeControl=(key,label,min,max,unit,step=1)=>'<label class="st-range"><span>'+label+'</span><output>'+Number(stDraft[key])+unit+'</output><input data-setting="'+key+'" data-unit="'+unit+'" type="range" min="'+min+'" max="'+max+'" step="'+step+'" value="'+Number(stDraft[key])+'"></label>';
 function buildControls(){
  const s=stDraft,part=stScope()==='part';
  $('stFavourite').value='';$('stFeedback').textContent='';
@@ -6411,7 +6411,7 @@ function deskRail(refilter=false){
   const tileCount=state.layouts[k].length;
   meta.textContent=tileCount+' tile'+(tileCount===1?'':'s')+' · '+styleName(sheet(k).base)+' style';
   const on=state.order.includes(k),badge=el.querySelector('i');
-  badge.innerHTML=on?ico('repeat')+' '+(state.durations?.[k]||state.minutes)+'m':'';
+  badge.innerHTML=on?ico('repeat')+' '+Number(state.durations?.[k]||state.minutes)+'m':'';
   badge.setAttribute('aria-label',on?'In rotation':'');
  }
  $('profileNumber').textContent=count;
@@ -6637,7 +6637,7 @@ function openSetManager(){
  for(const p of state.sets){
   const b=document.createElement('button');b.dataset.switchSet=p.id;
   b.setAttribute('aria-pressed',String(p===activeProfile()));
-  b.innerHTML='<img alt=""><span><b>'+safe(p.label)+'</b><small>'+safe(profileSummary(p))+'</small><small>'+p.minutes+' min default'+(p.boards.length!==p.order.length?' · '+(p.boards.length-p.order.length)+' paused':'')+'</small></span>'+(p===activeProfile()?'<em>Active</em>':ico('next'));
+  b.innerHTML='<img alt=""><span><b>'+safe(p.label)+'</b><small>'+safe(profileSummary(p))+'</small><small>'+Number(p.minutes)+' min default'+(p.boards.length!==p.order.length?' · '+(p.boards.length-p.order.length)+' paused':'')+'</small></span>'+(p===activeProfile()?'<em>Active</em>':ico('next'));
   const key=p.order[0],img=b.querySelector('img');
   if(!onPi)img.src='data:image/png;base64,'+D.thumbs[key];
   (onPi?hubPreview(key):compose(clone(state.layouts[key]),clone(sheet(key)))).then(frame=>{if(b.isConnected)img.src=frame.toDataURL()}).catch(()=>{img.alt='Preview unavailable'});
@@ -6711,9 +6711,9 @@ async function browseExamples(create=false,query=''){
  $('exampleQuery').value=query;
  host.innerHTML=originalKeys.map(k=>{
   const board=D.profiles[k],txt=safe(board.label);
-  return '<'+(create?'label':'button type="button" data-add-example="'+k+'"')+' class="sourceCard" data-source="'+k+'">'+
-   '<img alt="" src="data:image/png;base64,'+D.thumbs[k]+'"><span class="exampleTitle">'+(create?'<input type="checkbox" value="'+k+'">':'')+'<strong>'+txt+'</strong><em>'+(create?'Select':'+ Add')+'</em></span>'+
-   '<span class="exampleDesc">'+safe(board.description||'')+'</span><small>'+board.tiles.length+' tiles · '+safe(getTheme(k).name)+' style</small></'+(create?'label':'button')+'>'
+  return '<'+(create?'label':'button type="button" data-add-example="'+safe(k)+'"')+' class="sourceCard" data-source="'+safe(k)+'">'+
+   '<img alt="" src="data:image/png;base64,'+safe(D.thumbs[k])+'"><span class="exampleTitle">'+(create?'<input type="checkbox" value="'+safe(k)+'">':'')+'<strong>'+txt+'</strong><em>'+(create?'Select':'+ Add')+'</em></span>'+
+   '<span class="exampleDesc">'+safe(board.description||'')+'</span><small>'+Number(board.tiles.length)+' tiles · '+safe(getTheme(k).name)+' style</small></'+(create?'label':'button')+'>'
  }).join('')+'<p hidden id="noExamples">No examples match. Try a different name or category.</p>';
  filterExamples();previewSetCount();$('exampleShelf').showModal();host.scrollTop=0;
  if(create&&innerWidth>700)$('setName').focus();
