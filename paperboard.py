@@ -168,8 +168,6 @@ def run():
             logging.warning('Cannot load visual dashboard (%s)', type(exc).__name__)
         return last_good
     clock=hub_trial.PanelClock(ROOT/'hub.json', load_display)
-    def sleep_due():
-        return panel_sleep.scheduled(load_display(),time.time())
     def render(epd,fonts=None):
         nonlocal pending
         doc=load_display()
@@ -254,7 +252,8 @@ def run():
                     counter=app.MAX_PARTIALS
                 result=original_transfer(epd,buf,counter)
                 clock.sleep_window=None
-                meta.update(refreshKind='partial' if result else 'full', partials=result,
+                kind = 'unchanged' if not epd.refresh_pixels else 'partial' if result else 'full'
+                meta.update(refreshKind=kind, partials=result, refreshPixels=epd.refresh_pixels,
                             standbyAt=int(time.time()))
         except Exception:
             clock.failures+=1
@@ -297,7 +296,7 @@ def run():
         threading.Thread(target=poll,args=('extras',read_extras,60,0,30),daemon=True).start()
         if sensors:
             threading.Thread(target=poll,args=('home',read,60,first),daemon=True).start()
-    app.main(wait_for_refresh=clock.wait, sleep_due=sleep_due)
+    app.main(wait_for_refresh=clock.wait)
 
 if __name__=='__main__':
     run()

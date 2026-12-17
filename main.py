@@ -20,7 +20,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from PIL import Image, ImageDraw, ImageOps, ImageEnhance
-from dashboard import panel_guard, dashboard_config, dashboard_defaults, dashboard_registry, dashboard_widgets, presentation
+from dashboard import panel_guard, panel_regions, dashboard_config, dashboard_defaults, dashboard_registry, dashboard_widgets, presentation
 from logging.handlers import RotatingFileHandler
 
 # --- SYSTEM LIMITS ---
@@ -342,6 +342,7 @@ def panel_transfer(epd, seconds, deep=False):
 
 
 def clear_display(epd, deep=False):
+    epd.last_frame = None
     with panel_transfer(epd, 35, deep=deep):
         if epd.init() == -1:
             raise OSError("Panel initialization failed")
@@ -349,22 +350,40 @@ def clear_display(epd, deep=False):
 
 
 def refresh_display(epd, buf, counter):
-    if counter >= MAX_PARTIALS:
+    frame = bytes(buf)
+    previous = epd.last_frame
+    # Commit only after BUSY and standby succeeded. A failed transfer or an
+    # unknown baseline always requires a new full waveform.
+    epd.last_frame = None
+    # A static layout with no clock or nightly sleep still gets a daily full.
+    if (previous is None or counter >= MAX_PARTIALS or epd.last_full_at is None
+            or time.monotonic() - epd.last_full_at >= 24 * 3600 - 60):
         logging.info("Full Refresh cycle")
         with panel_transfer(epd, 35):
             if epd.init() == -1:
                 raise OSError("Panel initialization failed")
-            epd.display(buf)
+            epd.display(frame)
+        epd.last_frame = frame
+        epd.last_full_at = time.monotonic()
+        epd.refresh_pixels = epd.width * epd.height
         return 0
 
-    logging.info("Partial Refresh")
+    regions = panel_regions.windows(previous, frame)
+    if not regions:
+        epd.last_frame = previous
+        epd.refresh_pixels = 0
+        return counter
+    area = sum((x1-x0) * (y1-y0) for x0, y0, x1, y1 in regions)
+    logging.info("Partial refresh, %d addressed pixels", area)
     with panel_transfer(epd, 30):
         if PANEL_REINIT_EACH_FRAME or not counter:
             if epd.init_Part() == -1:
                 raise OSError("Partial initialization failed")
         else:
             epd.power_on()
-        epd.display_Partial(buf, 0, 0, epd.width, epd.height)
+        epd.display_regions(previous, frame, regions)
+    epd.last_frame = frame
+    epd.refresh_pixels = area
     return counter + 1
 
 
@@ -1583,7 +1602,7 @@ def render_preview(config, state=None, profile=None, now=None):
 
 
 # --- MAIN LOOP ---
-def main(wait_for_refresh=None, sleep_due=None):
+def main(wait_for_refresh=None):
     auth_strava()
     auth_claude()
     auth_openai()
@@ -1597,12 +1616,6 @@ def main(wait_for_refresh=None, sleep_due=None):
     try:
         epd = epd10in85.EPD()
         panel_guard.notify(ready=True)
-        # The night path does its own single full clear before deep sleep.
-        blanked = not (sleep_due and sleep_due())
-        if blanked:
-            clear_display(epd)
-            time.sleep(1)
-
         t_data = threading.Thread(target=update_data_thread)
         t_data.daemon = True
         t_data.start()
@@ -1612,7 +1625,9 @@ def main(wait_for_refresh=None, sleep_due=None):
             t_robo.daemon = True
             t_robo.start()
 
-        refresh_counter = 0 if blanked else MAX_PARTIALS
+        # The first render either clears for night or writes a full dashboard.
+        # Avoid a separate white flash followed by a screen-wide partial.
+        refresh_counter = MAX_PARTIALS
 
         while True:
             start_time = time.monotonic()

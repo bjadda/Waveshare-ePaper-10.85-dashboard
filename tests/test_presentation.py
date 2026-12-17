@@ -144,6 +144,7 @@ class RuntimeTests(unittest.TestCase):
 
     def test_one_transfer_per_frame_and_no_extra_panel_init_when_switching(self):
         panel = Mock(width=1360, height=480)
+        panel.getbuffer.side_effect=lambda image: image.convert('1').tobytes()
         driver = Mock()
         driver.EPD.return_value = panel
         views = []
@@ -158,18 +159,22 @@ class RuntimeTests(unittest.TestCase):
                 patch.object(app, 'PANEL_REINIT_EACH_FRAME', True), patch.object(app, 'threading'), \
                 patch.object(app.logging, 'info'), \
                 patch.object(app, 'render_screen', side_effect=render), \
-                patch.object(app.time, 'sleep', side_effect=[None, None, None, KeyboardInterrupt]), \
+                patch.object(app.time, 'sleep', side_effect=[None, None, KeyboardInterrupt]), \
                 self.assertRaises(SystemExit):
             app.main()
         self.assertEqual(views, ['house', 'home', 'focus'])
         driver.EPD.assert_called_once()
         panel.init.assert_called_once()
-        panel.Clear.assert_called_once()
-        # The original Zero W still needs exactly one re-arm per partial frame.
-        self.assertEqual(panel.init_Part.call_count, 3)
-        self.assertEqual(panel.display_Partial.call_count, 3)
-        self.assertEqual(panel.power_off.call_count, 4)
-        panel.display.assert_not_called()
+        panel.Clear.assert_not_called()
+        panel.display.assert_called_once()
+        # Classic layouts may render exactly the same pixels. Only changed
+        # frames should re-arm the original Zero W after the first full.
+        frames = [item.args[0].convert('1').tobytes() for item in panel.getbuffer.call_args_list]
+        changes = sum(a != b for a,b in zip(frames,frames[1:]))
+        self.assertGreater(changes,0)
+        self.assertEqual(panel.init_Part.call_count, changes)
+        self.assertEqual(panel.display_regions.call_count, changes)
+        self.assertEqual(panel.power_off.call_count, 1+changes)
 
     def test_unattended_auth_skips_missing_credentials_and_does_not_prompt(self):
         claude = Mock()

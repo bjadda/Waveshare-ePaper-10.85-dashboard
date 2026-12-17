@@ -50,6 +50,9 @@ class EPD:
         self.height = EPD_HEIGHT
         self.partFlag0 = 0
         self.partFlag1 = 0
+        self.last_frame = None
+        self.last_full_at = None
+        self.refresh_pixels = 0
 
     # Hardware reset
     def reset(self):
@@ -892,6 +895,44 @@ class EPD:
         logger.debug("display_Partial[BOTH]: old-data written in %.2fs", time.time() - t)
 
 # ----------------------------------------
+
+    def display_regions(self, previous, current, regions):
+        """Drive both halves once, explicitly restoring old RAM after reset."""
+        stride = self.width // 8
+        if len(previous) != stride * self.height or len(current) != len(previous):
+            raise ValueError("Invalid packed frame")
+        if len(regions) != 2 or regions[0][1::2] != regions[1][1::2]:
+            raise ValueError("Both controllers must scan the same rows")
+        halves = ((self.send_command_M, self.send_data_M, self.send_data2_M),
+                  (self.send_command_S, self.send_data_S, self.send_data2_S))
+        ready = []
+        for side, (x0, y0, x1, y1) in enumerate(regions):
+            origin = side * self.width // 2
+            if (x0 % 8 or x1 % 8 or not origin <= x0 < x1 <= origin + self.width // 2
+                    or not 0 <= y0 < y1 <= self.height):
+                raise ValueError("Invalid partial display window")
+            def crop(frame):
+                return b''.join(frame[row + x0 // 8:row + x1 // 8]
+                                for row in range(y0 * stride, y1 * stride, stride))
+            ready.append((*halves[side], x1 - x0, y1 - y0, x0 - origin, y0,
+                          crop(previous), crop(current)))
+
+        for command, data, block, width, height, x, y, old, new in ready:
+            for register, first, second in ((0x61, width, height), (0x62, x, y)):
+                command(register)
+                for n in (first, second):
+                    data(n >> 8)
+                    data(n & 255)
+            # A moved window has a different row stride. Never reuse old RAM
+            # from a different crop, even if the controller retained power.
+            command(0x10)
+            block(old)
+            command(0x13)
+            block(new)
+        self.TurnOnDisplay(timeout_s=12)
+        for command, data, block, width, height, x, y, old, new in ready:
+            command(0x10)
+            block(new)
 
     def power_off(self):
         """POF disables the drive voltages but retains RAM while VDD is present."""
