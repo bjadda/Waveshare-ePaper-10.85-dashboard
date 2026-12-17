@@ -30,6 +30,9 @@ class TokenHome:
         r = self.http.get(self.url+path,timeout=(4,10),allow_redirects=False)
         if r.status_code == 404:
             return None
+        if r.status_code in (401,403):
+            from dashboard.hub_auth import Reconnect
+            raise Reconnect('Sign in to Home Assistant again.')
         if r.status_code != 200:
             raise RuntimeError('Home Assistant refused the request')
         return r.json()
@@ -41,6 +44,9 @@ def home_client(config):
         helper = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(helper)
         return helper.Home()
+    from dashboard import hub_auth
+    if hub_auth.oauth(config):
+        return hub_auth.Home(config['integrations']['homeassistant'])
     return TokenHome(config['integrations']['homeassistant'])
 
 def dump(name, value):
@@ -69,7 +75,7 @@ def run():
     os.umask(0o077)
     os.environ['PAPERBOARD_SERVICE']='1'
     import main as app
-    from dashboard import dashboard_config, dashboard_defaults
+    from dashboard import dashboard_config, dashboard_defaults, hub, hub_auth, hub_git
     config=dashboard_config.load_config(ROOT,dashboard_defaults.dashboard_config_defaults())
     sensors=config['house']['sensors']
     home=home_client(config)
@@ -101,8 +107,29 @@ def run():
     extra_client=home_client(config)
     def read_extras():
         # Read live layout selections so changing a custom sensor requires no restart.
-        return board_sources.fetch(extra_client,app._runtime_config,
+        try:
+            settings=hub_git.resolve(app._runtime_config)
+        except RuntimeError:
+            settings={**app._runtime_config,'widgets':{**app._runtime_config['widgets'],'github':False}}
+        return board_sources.fetch(extra_client,settings,
                                    app.snapshot_data_store() or {},samples['extras'])
+    def poll_hub():
+        # Single sampler for every editor session and every dashboard. Only the
+        # display process talks to providers during normal operation.
+        refresh = Path(os.environ.get('PAPERBOARD_CONTROL',str(Path.home()/'paperboard'))) / 'hub-refresh.request'
+        last = {}
+        while True:
+            try:
+                refresh.unlink(missing_ok=True)
+                doc = hub.load(ROOT)
+                batch = dict(samples, stock=app.snapshot_data_store() or {})
+                last = hub.collect(app._runtime_config, doc, batch, last)
+                dump('hub-live.json', last)
+            except Exception as exc:
+                logging.warning('Integration Hub update failed (%s)', type(exc).__name__)
+            target = (int(time.time())//60+1)*60+5
+            while time.time() < target and not refresh.exists():
+                time.sleep(2)
     def render_house(epd,fonts):
         return house_panel.draw(samples['home'],samples['weather'],time.time(),app.DISPLAY.get('font'),app._runtime_config['house']['labels'])
     def stock():
@@ -114,11 +141,11 @@ def run():
                 continue
             order=c['display']['order'] if c['display']['rotation'] else [c['active_profile']]
             legacy=any(k!='house' and not c['profiles'][k].get('tiles') for k in order)
-            if legacy or c['widgets']['calendar'] or c['widgets']['openai']:
+            if legacy or any(c['widgets'][key] for key in ('calendar','openai','bambu','roborock')):
                 return stock_worker()
             time.sleep(2)
     def stock_ha():
-        if not config['house']['paired']:
+        if not config['house']['paired'] and not hub_auth.oauth(config):
             return original_ha()
         results=[]
         for e in config['integrations']['homeassistant']['entities'][:3]:
@@ -143,7 +170,20 @@ def run():
         ts=int(time.time())
         app.house_outlook=samples['weather']
         app.board_sample=samples.copy()
-        img=original_render(epd,fonts)
+        profile=None
+        try:
+            doc=hub.load(ROOT)
+            if doc['enabled'] and not config['display'].get('setup'):
+                app._live_layout(ts)
+                live=hub.fresh(cached('hub-live.json'),hub.signature(app._runtime_config,doc))
+                profile,img=hub.render(doc,live,ts)
+                if app.DISPLAY.get('orientation') == 180:
+                    img=img.rotate(180)
+        except Exception as exc:
+            logging.warning('Unable to render visual dashboard (%s)',type(exc).__name__)
+            profile=None
+        if profile is None:
+            img=original_render(epd,fonts)
         # Pairing is explicit, expires automatically and never enters the web preview.
         saved=img
         from dashboard.access import code_for_screen
@@ -161,7 +201,7 @@ def run():
             if app.DISPLAY.get('orientation') == 180:
                 img=img.rotate(180)
         current=samples['home']
-        pending=(saved,dict(rendered=ts,profile=app.ACTIVE_PROFILE,home=current.get('ts'),weather=samples['weather'].get('ts'),
+        pending=(saved,dict(rendered=ts,profile=profile or app.ACTIVE_PROFILE,visual=profile is not None,home=current.get('ts'),weather=samples['weather'].get('ts'),
                            valid=sum(current.get(k) is not None for k in sensors),sensors=len(sensors)))
         return img
     def transfer(epd,buf,counter):
@@ -192,10 +232,12 @@ def run():
     app.house_renderer=render_house
     app.render_screen,app.refresh_display=render,transfer
     app.update_data_thread,app.fetch_homeassistant_data=stock,stock_ha
+    if any(config['location'].values()):
+        threading.Thread(target=poll,args=('weather',weather,900,0),daemon=True).start()
+    threading.Thread(target=poll_hub,daemon=True).start()
     first=(int(time.time()+13)//60+1)*60
     time.sleep(max(0,first-13-time.time()))
     if not config['display'].get('setup'):
-        threading.Thread(target=poll,args=('weather',weather,900,0),daemon=True).start()
         # Offset the secondary readings from the House poll. The panel refresh
         # must never wait for calendars, price history or repository activity.
         threading.Thread(target=poll,args=('extras',read_extras,60,0,30),daemon=True).start()

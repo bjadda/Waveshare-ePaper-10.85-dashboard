@@ -106,7 +106,7 @@ fi
 [[ $# == 0 ]] || fail "Usage: bash device/install-device.sh [--rollback]"
 source_dir=$(cd "$(dirname "$0")/.." && pwd -P)
 cd "$source_dir"
-for item in main.py paperboard.py studio_server.py config_server.py dashboard fnt icons lib studio device/prepare.py device/systemd device/check-startup.py; do
+for item in main.py paperboard.py studio_server.py config_server.py dashboard fnt ink_assets icons lib studio device/prepare.py device/systemd device/check-startup.py; do
     [[ -e $item ]] || fail "The installation bundle is incomplete."
 done
 
@@ -123,6 +123,10 @@ if (( ${#missing[@]} )); then
         as_root apt-get update
         as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${missing[@]}"
     fi
+fi
+if ! python3 -c 'import qrcode' 2>/dev/null; then
+    as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3-qrcode ||
+        echo 'Optional first-boot QR unavailable. Use the address on screen.'
 fi
 export PYTHONDONTWRITEBYTECODE=1
 venv="$base/venv"
@@ -148,15 +152,16 @@ fi
 stage 40 "Staging release"
 release=$(mktemp -d "$base/releases/$(date -u +%Y%m%dT%H%M%SZ)-XXXXXXXX")
 backup="$backups/${release##*/}"
-for item in main.py paperboard.py studio_server.py config_server.py config dashboard device fnt icons lib studio; do
+for item in main.py paperboard.py studio_server.py config_server.py config dashboard device fnt ink_assets icons lib studio; do
     if [[ -e $item ]]; then cp -R "$item" "$release/"; fi
 done
 old=${previous:-"$HOME/dashboard"}
-for item in dashboard_config.json config.env credentials.json token.json strava_token.json \
+for item in dashboard_config.json hub.json config.env credentials.json token.json strava_token.json \
             roborock_session.pkl roborock_stats.json antigravity_creds.json claude_creds.json openai_creds.json; do
     if [[ -f $old/$item ]]; then install -m 0600 "$old/$item" "$release/$item"; fi
 done
 cd "$release"
+"$python" studio/editor/build.py
 stage 55 "Preparing configuration and HTTPS"
 "$python" device/prepare.py | while IFS= read -r line; do
     case "$line" in

@@ -38,7 +38,7 @@ function render(state) {
   byId("connected").hidden = !ready;
   byId("fields").disabled = ready || busy;
   byId("heading").textContent = ready ? "You’re connected" : busy ? "Setting up" : "Connect your Pi";
-  byId("intro").textContent = ready ? "Your dashboard settings are available through a private connection to the Pi."
+  byId("intro").textContent = ready ? "Your editor and Integration Hub are available through a private connection to the Pi."
     : busy ? stages[phase][1] : idleText;
   byId("stage").textContent = stages[phase][0];
   byId("detail").textContent = busy

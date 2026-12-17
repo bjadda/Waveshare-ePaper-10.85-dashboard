@@ -1377,6 +1377,7 @@ async function loadConfig() {
   if (!response.ok) throw new Error(`Load failed: ${response.status}`);
   const payload = await response.json();
   state.config = payload.config;
+  state.revision = payload.revision;
   state.defaults = payload.defaults;
   state.meta = payload.meta;
   els.configPath.textContent = payload.path;
@@ -1397,7 +1398,7 @@ async function saveConfig(event) {
   const response = await fetch("/api/config", {
     method: "POST",
     headers: { "Content-Type": "application/json", "Accept": "application/json" },
-    body: JSON.stringify(state.config)
+    body: JSON.stringify({...state.config,revision:state.revision})
   });
   if (!response.ok) {
     const payload = await response.json().catch(() => ({}));
@@ -1405,6 +1406,7 @@ async function saveConfig(event) {
   }
   const payload = await response.json();
   state.config = payload.config;
+  state.revision = payload.revision;
   renderAll();
   setDirty(false);
   setStatus("Saved", "is-saved");
@@ -1848,6 +1850,8 @@ def parse_args():
 
 def main():
     args = parse_args()
+    if os.path.isdir(os.path.join(BASE_DIR, '.rollback')) or os.path.isfile(os.path.join(BASE_DIR,'hub.json')):
+        raise SystemExit('Open Paperboard and use Device & classic settings for a managed display.')
     ConfigHandler.allow_restart = args.allow_restart
     server = ThreadingHTTPServer((args.host, args.port), ConfigHandler)
     print('Configurator listening on http://%s:%s' % (args.host, args.port))

@@ -37,18 +37,16 @@ Use the [Windows x64 installer ZIP](https://github.com/bjadda/Waveshare-ePaper-1
 
 1. Prepare Raspberry Pi OS Lite with Wi-Fi and SSH enabled. Choose **32-bit** and a 2.4 GHz network for an original Pi Zero W.
 2. Extract the ZIP on your computer and open **Start Dashboard.cmd** or run `python3 -I start.py`. Use the local web page to select a Pi and choose **Install & connect**. The installer checks the upload, installs dependencies and verifies the display before finishing.
-3. Set the location and data sources under **Connections**. Choose a profile and preview changes under **Display**. **Profiles** lets you rotate selected layouts at an interval from one minute to one day. Save with **Apply changes**.
-4. Open `https://epaper.local` from a device on the same private network. Use the hostname you chose. Check the Pi's self-signed certificate fingerprint against the setup window. Sign in with a short-lived code shown on the physical panel or set a password in **Device** over the original SSH connection.
+3. Open **Connections** in the visual editor. Sign in to Home Assistant, check the suggested sensors and save the readings you want. Choose **Suggested dashboards** to start a profile, then **Apply to Pi**.
+4. On the same network scan the first-boot QR or open https://epaper.local using your chosen hostname. Verify the certificate fingerprint against the setup window. Pair using the screen code or set a password under **Connections → Device & classic settings → Device**.
 
-The [installation and recovery guide](onboard/README.md) covers hardware, deployment, sign-in, updates and rollback. The regular installer ZIP contains no private device data. Keep ports 80 and 443 off the public internet.
+See the [installation and recovery guide](onboard/README.md) for sign-in, permissions and rollback. Keep the Pi on your private network.
 
 ## Build a layout
 
-Open **Layout** and choose any of the ten editable designs. **Duplicate** starts a separate version. Drag a tile onto another to swap positions, drag a widget from the library to replace it, or pull a corner to resize. On a phone you can also select a tile and use the inspector. Use **Preview** before saving. The physical panel and the preview share the same 1360 × 480 one-bit renderer.
+**Connections** shares readings across profiles. **Add dashboard** copies any of 19 examples into your active profile. Drag and resize tiles, choose **Readings** to assign up to eight values per tile and customize styling. **Global settings** controls shared sizing and the night schedule.
 
-Choose **Profiles → Rotate → Ten designs** to select the entire set, or check just the layouts you want. Use the arrows to change their order. The four original profiles can join the same rotation. Upgrading keeps the existing schedule and does not add new layouts to a saved rotation.
-
-See the [layout and data source guide](onboard/README.md#editable-profiles) for example combinations, the 29 widgets and 50 icons.
+**Order & timing** determines which dashboards rotate. A single selected dashboard stays fixed. **Apply to Pi** saves all profiles and activates the selected one. The device preview and physical panel use the same 1360 × 480 one-bit renderer. [Classic layouts](onboard/README.md#editable-profiles) remain available after upgrading.
 
 ## Classic command-line installation
 

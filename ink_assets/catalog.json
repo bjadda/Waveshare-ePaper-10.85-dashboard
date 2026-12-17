@@ -1,0 +1,2714 @@
+{
+  "auto": {
+    "air": "co2 indoorRH living bedroom workshop outside",
+    "appliances": "fridgeGoal freezerGoal washLast deskPrinter washPower robotFilter",
+    "battery": "charge range target toTarget cable chargePower",
+    "climate-air": "co2 outside gap living bedroom workshop indoorRH meanTemp hottest coldest bedRH roomSpan",
+    "code": "prs issues shortUse weeklyUse shortFree weeklyFree commits commitWeek commitTotal streak reviews build buildTime",
+    "codex": "shortUse weeklyUse shortFree weeklyFree prs issues",
+    "date": "date time week next sunrise sunset",
+    "departure": "range outside weather cable charge rain",
+    "dev-queue": "prs reviews issues build buildTime commits commitWeek streak commitTotal branch repo",
+    "digital": "time date sunrise sunset dayPct sunLeft",
+    "energy": "grid daily rate hourCost peak solar",
+    "ev": "charge range cable chargePower target toTarget",
+    "game-car": "charge range target p1pct p2pct p1left p2left workshop time grid outside rain co2 living",
+    "game-clock": "time date workshop p1pct p2pct p1left p2left grid charge outside rain co2 living",
+    "game-power": "grid hourCost daily rate p1pct p2pct p1left p2left workshop time charge outside rain co2 living",
+    "game-weather": "time weather wind rain p1pct p2pct p1left p2left workshop grid charge outside co2 living",
+    "github": "prs issues shortUse weeklyUse shortFree weeklyFree",
+    "grid": "grid daily rate hourCost peak solar",
+    "hour-target": "hourEstimate hourGoal rateRoom targetPct todayCost monthEnergy monthCost highHour meter",
+    "lab": "cpu1 cpu2 ram1 ram2 ha bridge",
+    "leaf-air": "co2 indoorRH living bedroom workshop outside gap meanTemp hottest coldest bedRH roomSpan",
+    "leaf-gap": "gap living outside bedroom workshop co2 indoorRH meanTemp hottest coldest bedRH roomSpan",
+    "leaf-grid": "grid daily cost rate watts hourCost peak solar todayCost hourEstimate hourGoal monthEnergy",
+    "leaf-time": "time date skyPhase sunrise sunset sunLeft daylight dayPct untilMidnight",
+    "lights": "lightsOn door luxUp luxDown motionUp motionDown climateBattery motionBattery",
+    "lounge": "living indoorRH co2 bedroom workshop outside gap meanTemp hottest coldest bedRH roomSpan",
+    "meter-card": "hourEstimate hourGoal targetPct rateRoom todayCost monthEnergy monthCost highHour meter",
+    "net-summary": "internet uptime24 dns ha router primary secondary uptime30 cluster bridge backup",
+    "network": "internet dns ha router uptime24 uptime30 primary secondary cluster bridge backup",
+    "next-event": "event next later time date week",
+    "pipeline": "commits commitWeek streak build prs reviews issues buildTime commitTotal branch repo",
+    "plug-bank": "tvNow serverNow tvToday serverToday tvMonth serverMonth",
+    "print-status": "p1status p2status p1pct p2pct p1left p2left",
+    "printer1": "p1pct p1layer p1left p1bed p1finish p1nozzle",
+    "printer2": "p2pct p2layer p2left p2bed p2finish p2nozzle",
+    "range": "range cable charge target chargePower toTarget",
+    "room": "living indoorRH bedroom co2 workshop outside",
+    "rooms": "living bedroom workshop outside indoorRH co2",
+    "sensor": "workshop living bedroom outside indoorRH co2",
+    "sleep": "bedroom bedRH living workshop co2 outside gap indoorRH meanTemp hottest coldest roomSpan",
+    "studio-room": "workshop roomSpan living bedroom co2 outside gap indoorRH meanTemp hottest coldest bedRH",
+    "weather": "outside weather rain wind feels humidity"
+  },
+  "display": {
+    "art": 100,
+    "autoPlay": false,
+    "content": {
+      "density": "saved",
+      "family": "auto",
+      "labels": "saved",
+      "layout": "saved",
+      "marks": "saved",
+      "pair": "saved",
+      "share": "saved"
+    },
+    "day": "theme",
+    "details": 100,
+    "end": "07:00",
+    "icons": 100,
+    "labels": 100,
+    "localTime": true,
+    "meters": 100,
+    "mode": "schedule",
+    "showHints": true,
+    "start": "22:00",
+    "values": 100
+  },
+  "labels": {
+    "backup": [
+      "Backup mirror",
+      "Backup mirror",
+      "link"
+    ],
+    "bedRH": [
+      "Bedroom humidity",
+      "Bed RH",
+      "humidity"
+    ],
+    "bedroom": [
+      "Bedroom",
+      "Bedroom",
+      "temperature"
+    ],
+    "branch": [
+      "Branch",
+      "Branch",
+      "branch"
+    ],
+    "bridge": [
+      "House bridge",
+      "House bridge",
+      "link"
+    ],
+    "build": [
+      "Latest build",
+      "Build",
+      "test-run"
+    ],
+    "buildTime": [
+      "Build time",
+      "Run time",
+      "clock"
+    ],
+    "cable": [
+      "Connection",
+      "Cable",
+      "car"
+    ],
+    "charge": [
+      "Battery",
+      "Battery",
+      "battery"
+    ],
+    "chargePower": [
+      "Charging power",
+      "Charging",
+      "power"
+    ],
+    "climateBattery": [
+      "Climate battery",
+      "Climate battery",
+      "battery"
+    ],
+    "cluster": [
+      "Cluster & backups",
+      "Cluster",
+      "server"
+    ],
+    "co2": [
+      "Indoor CO₂",
+      "CO₂",
+      "air"
+    ],
+    "coldest": [
+      "Coolest room",
+      "Coolest",
+      "temperature"
+    ],
+    "commitTotal": [
+      "Commits · 13 weeks",
+      "13 weeks",
+      "merge"
+    ],
+    "commitWeek": [
+      "Commits this week",
+      "Week",
+      "commit"
+    ],
+    "commits": [
+      "Commits today",
+      "Today",
+      "commit"
+    ],
+    "cost": [
+      "Today at current rate",
+      "Est. cost",
+      "cost"
+    ],
+    "cpu1": [
+      "Node 1 CPU",
+      "CPU 1",
+      "chip"
+    ],
+    "cpu2": [
+      "Node 2 CPU",
+      "CPU 2",
+      "chip"
+    ],
+    "daily": [
+      "Imported today",
+      "Today",
+      "power"
+    ],
+    "date": [
+      "Date",
+      "Date",
+      "calendar"
+    ],
+    "dayCount": [
+      "Day of year",
+      "Day",
+      "calendar"
+    ],
+    "dayPct": [
+      "Day elapsed",
+      "Elapsed",
+      "clock"
+    ],
+    "daylight": [
+      "Day length",
+      "Day length",
+      "sun"
+    ],
+    "deskPrinter": [
+      "Desk printer",
+      "Desk printer",
+      "printer"
+    ],
+    "dns": [
+      "Pi-hole",
+      "Pi-hole",
+      "link"
+    ],
+    "door": [
+      "Door contact",
+      "Door",
+      "door"
+    ],
+    "event": [
+      "Up next",
+      "Up next",
+      "calendar"
+    ],
+    "feels": [
+      "Feels like",
+      "Feels like",
+      "temperature"
+    ],
+    "freezerGoal": [
+      "Freezer target",
+      "Freezer",
+      "fridge"
+    ],
+    "fridgeGoal": [
+      "Fridge target",
+      "Fridge",
+      "fridge"
+    ],
+    "fullRange": [
+      "Est. full range",
+      "Est. full",
+      "car"
+    ],
+    "gap": [
+      "Living − outside",
+      "Difference",
+      "temperature"
+    ],
+    "grid": [
+      "Grid import",
+      "Grid",
+      "power"
+    ],
+    "ha": [
+      "Home Assistant",
+      "HA",
+      "link"
+    ],
+    "highHour": [
+      "Highest hour",
+      "High hour",
+      "power"
+    ],
+    "hottest": [
+      "Warmest room",
+      "Warmest",
+      "temperature"
+    ],
+    "hourCost": [
+      "Est. cost / hour",
+      "Est. / h",
+      "cost"
+    ],
+    "hourEstimate": [
+      "Hour forecast",
+      "Forecast",
+      "power"
+    ],
+    "hourGoal": [
+      "Hourly target",
+      "Target",
+      "power"
+    ],
+    "humidity": [
+      "Outdoor humidity",
+      "Humidity",
+      "humidity"
+    ],
+    "indoorRH": [
+      "Room humidity",
+      "Humidity",
+      "humidity"
+    ],
+    "internet": [
+      "Internet",
+      "Internet",
+      "link"
+    ],
+    "issues": [
+      "Open issues",
+      "Issues",
+      "bug"
+    ],
+    "later": [
+      "Next block",
+      "Next block",
+      "clock"
+    ],
+    "lightsOn": [
+      "Lights on",
+      "Lights on",
+      "light"
+    ],
+    "living": [
+      "Living room",
+      "Living",
+      "temperature"
+    ],
+    "luxDown": [
+      "Downstairs light",
+      "Downstairs",
+      "sun"
+    ],
+    "luxUp": [
+      "Upstairs light",
+      "Upstairs",
+      "sun"
+    ],
+    "meanTemp": [
+      "Indoor mean",
+      "Mean",
+      "temperature"
+    ],
+    "meter": [
+      "Meter reading",
+      "Meter",
+      "power"
+    ],
+    "month": [
+      "Month",
+      "Month",
+      "calendar"
+    ],
+    "monthCost": [
+      "Monthly cost",
+      "Month",
+      "cost"
+    ],
+    "monthEnergy": [
+      "Month so far",
+      "Month",
+      "power"
+    ],
+    "motionBattery": [
+      "Motion battery",
+      "Motion battery",
+      "battery"
+    ],
+    "motionDown": [
+      "Downstairs motion",
+      "Downstairs",
+      "motion"
+    ],
+    "motionUp": [
+      "Upstairs motion",
+      "Upstairs",
+      "motion"
+    ],
+    "next": [
+      "Starts",
+      "Starts",
+      "clock"
+    ],
+    "outside": [
+      "Outside",
+      "Outside",
+      "temperature"
+    ],
+    "p1bed": [
+      "Bed",
+      "Bed",
+      "temperature"
+    ],
+    "p1error": [
+      "Job fault",
+      "Job fault",
+      "printer"
+    ],
+    "p1finish": [
+      "Finish",
+      "Finish",
+      "clock"
+    ],
+    "p1layer": [
+      "Layer",
+      "Layer",
+      "filament"
+    ],
+    "p1left": [
+      "Time left",
+      "Left",
+      "clock"
+    ],
+    "p1nozzle": [
+      "Nozzle",
+      "Nozzle",
+      "temperature"
+    ],
+    "p1online": [
+      "Connection",
+      "Connection",
+      "link"
+    ],
+    "p1pct": [
+      "Progress",
+      "Progress",
+      "printer"
+    ],
+    "p1remain": [
+      "Layers left",
+      "Remaining",
+      "filament"
+    ],
+    "p1status": [
+      "Status",
+      "Status",
+      "printer"
+    ],
+    "p1total": [
+      "Total layers",
+      "Layers",
+      "filament"
+    ],
+    "p2bed": [
+      "Bed",
+      "Bed",
+      "temperature"
+    ],
+    "p2error": [
+      "Job fault",
+      "Job fault",
+      "printer"
+    ],
+    "p2finish": [
+      "Finish",
+      "Finish",
+      "clock"
+    ],
+    "p2layer": [
+      "Layer",
+      "Layer",
+      "filament"
+    ],
+    "p2left": [
+      "Time left",
+      "Left",
+      "clock"
+    ],
+    "p2nozzle": [
+      "Nozzle",
+      "Nozzle",
+      "temperature"
+    ],
+    "p2online": [
+      "Connection",
+      "Connection",
+      "link"
+    ],
+    "p2pct": [
+      "Progress",
+      "Progress",
+      "printer"
+    ],
+    "p2remain": [
+      "Layers left",
+      "Remaining",
+      "filament"
+    ],
+    "p2status": [
+      "Status",
+      "Status",
+      "printer"
+    ],
+    "p2total": [
+      "Total layers",
+      "Layers",
+      "filament"
+    ],
+    "peak": [
+      "Peak today",
+      "Peak",
+      "power"
+    ],
+    "primary": [
+      "Primary host",
+      "Primary",
+      "server"
+    ],
+    "prs": [
+      "Open pull requests",
+      "PRs",
+      "pull-request"
+    ],
+    "rain": [
+      "Rain chance",
+      "Rain",
+      "rain"
+    ],
+    "ram1": [
+      "Node 1 RAM",
+      "RAM 1",
+      "chip"
+    ],
+    "ram2": [
+      "Node 2 RAM",
+      "RAM 2",
+      "chip"
+    ],
+    "range": [
+      "Est. range",
+      "Range",
+      "car"
+    ],
+    "rate": [
+      "Price / kWh",
+      "kr / kWh",
+      "cost"
+    ],
+    "rateRoom": [
+      "Forecast margin",
+      "Margin",
+      "power"
+    ],
+    "repo": [
+      "Repository",
+      "Repo",
+      "repository"
+    ],
+    "reviews": [
+      "Reviews due",
+      "Reviews",
+      "pull-request"
+    ],
+    "robotFilter": [
+      "Vacuum filter",
+      "Filter",
+      "clock"
+    ],
+    "roomSpan": [
+      "Room spread",
+      "Spread",
+      "temperature"
+    ],
+    "router": [
+      "Router",
+      "Router",
+      "link"
+    ],
+    "secondary": [
+      "Secondary host",
+      "Secondary",
+      "server"
+    ],
+    "serverMonth": [
+      "Rack month",
+      "Rack month",
+      "power"
+    ],
+    "serverNow": [
+      "Rack power",
+      "Rack",
+      "server"
+    ],
+    "serverToday": [
+      "Rack today",
+      "Rack today",
+      "power"
+    ],
+    "shortFree": [
+      "5h left",
+      "5h left",
+      "chip"
+    ],
+    "shortUse": [
+      "5h used",
+      "5h used",
+      "chip"
+    ],
+    "skyPhase": [
+      "Sky",
+      "Sky",
+      "sun"
+    ],
+    "solar": [
+      "Solar output",
+      "Solar",
+      "sun"
+    ],
+    "streak": [
+      "Commit streak",
+      "Streak",
+      "branch"
+    ],
+    "sunLeft": [
+      "Until sunset",
+      "Sets in",
+      "sunset"
+    ],
+    "sunrise": [
+      "Sunrise",
+      "Sunrise",
+      "sunrise"
+    ],
+    "sunset": [
+      "Sunset",
+      "Sunset",
+      "sunset"
+    ],
+    "target": [
+      "Charge limit",
+      "Limit",
+      "battery"
+    ],
+    "targetPct": [
+      "Forecast / target",
+      "Of target",
+      "power"
+    ],
+    "time": [
+      "Local time",
+      "Time",
+      "sun"
+    ],
+    "toTarget": [
+      "To limit",
+      "To limit",
+      "battery"
+    ],
+    "todayCost": [
+      "Cost today",
+      "Cost today",
+      "cost"
+    ],
+    "tvMonth": [
+      "TV month",
+      "TV month",
+      "power"
+    ],
+    "tvNow": [
+      "TV equipment",
+      "TV",
+      "monitor"
+    ],
+    "tvToday": [
+      "TV today",
+      "TV today",
+      "power"
+    ],
+    "untilMidnight": [
+      "Until midnight",
+      "Midnight in",
+      "moon"
+    ],
+    "uptime24": [
+      "Internet · 24 h",
+      "24 h uptime",
+      "link"
+    ],
+    "uptime30": [
+      "Internet · 30 d",
+      "30 d uptime",
+      "link"
+    ],
+    "washLast": [
+      "Last wash",
+      "Wash",
+      "washer"
+    ],
+    "washPower": [
+      "Washer power",
+      "Washer",
+      "power"
+    ],
+    "watts": [
+      "Power in watts",
+      "Watts",
+      "power"
+    ],
+    "weather": [
+      "Conditions",
+      "Weather",
+      "rain"
+    ],
+    "week": [
+      "Week",
+      "Week",
+      "calendar"
+    ],
+    "weekday": [
+      "Weekday",
+      "Weekday",
+      "calendar"
+    ],
+    "weeklyFree": [
+      "Week left",
+      "Week left",
+      "chip"
+    ],
+    "weeklyUse": [
+      "Week used",
+      "Week used",
+      "chip"
+    ],
+    "wind": [
+      "Wind",
+      "Wind",
+      "wind"
+    ],
+    "workshop": [
+      "Workshop",
+      "Workshop",
+      "temperature"
+    ],
+    "year": [
+      "Year",
+      "Year",
+      "calendar"
+    ]
+  },
+  "letters": {
+    " ": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "%": [
+      25,
+      25,
+      2,
+      4,
+      8,
+      19,
+      19
+    ],
+    "-": [
+      0,
+      0,
+      0,
+      15,
+      0,
+      0,
+      0
+    ],
+    ".": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      3,
+      3
+    ],
+    "0": [
+      14,
+      17,
+      17,
+      17,
+      17,
+      17,
+      14
+    ],
+    "1": [
+      4,
+      12,
+      4,
+      4,
+      4,
+      4,
+      14
+    ],
+    "2": [
+      30,
+      1,
+      1,
+      14,
+      16,
+      16,
+      31
+    ],
+    "3": [
+      30,
+      1,
+      1,
+      14,
+      1,
+      1,
+      30
+    ],
+    "4": [
+      2,
+      6,
+      10,
+      18,
+      31,
+      2,
+      2
+    ],
+    "5": [
+      31,
+      16,
+      16,
+      30,
+      1,
+      1,
+      30
+    ],
+    "6": [
+      14,
+      16,
+      16,
+      30,
+      17,
+      17,
+      14
+    ],
+    "7": [
+      31,
+      1,
+      2,
+      4,
+      8,
+      8,
+      8
+    ],
+    "8": [
+      14,
+      17,
+      17,
+      14,
+      17,
+      17,
+      14
+    ],
+    "9": [
+      14,
+      17,
+      17,
+      15,
+      1,
+      1,
+      14
+    ],
+    ":": [
+      0,
+      3,
+      3,
+      0,
+      3,
+      3,
+      0
+    ],
+    "A": [
+      14,
+      17,
+      17,
+      31,
+      17,
+      17,
+      17
+    ],
+    "B": [
+      30,
+      17,
+      17,
+      30,
+      17,
+      17,
+      30
+    ],
+    "C": [
+      15,
+      16,
+      16,
+      16,
+      16,
+      16,
+      15
+    ],
+    "D": [
+      30,
+      17,
+      17,
+      17,
+      17,
+      17,
+      30
+    ],
+    "E": [
+      31,
+      16,
+      16,
+      30,
+      16,
+      16,
+      31
+    ],
+    "F": [
+      31,
+      16,
+      16,
+      30,
+      16,
+      16,
+      16
+    ],
+    "G": [
+      15,
+      16,
+      16,
+      23,
+      17,
+      17,
+      14
+    ],
+    "H": [
+      17,
+      17,
+      17,
+      31,
+      17,
+      17,
+      17
+    ],
+    "I": [
+      31,
+      4,
+      4,
+      4,
+      4,
+      4,
+      31
+    ],
+    "J": [
+      31,
+      2,
+      2,
+      2,
+      2,
+      18,
+      12
+    ],
+    "K": [
+      17,
+      18,
+      20,
+      24,
+      20,
+      18,
+      17
+    ],
+    "L": [
+      16,
+      16,
+      16,
+      16,
+      16,
+      16,
+      31
+    ],
+    "M": [
+      17,
+      27,
+      21,
+      21,
+      17,
+      17,
+      17
+    ],
+    "N": [
+      17,
+      25,
+      21,
+      19,
+      17,
+      17,
+      17
+    ],
+    "O": [
+      14,
+      17,
+      17,
+      17,
+      17,
+      17,
+      14
+    ],
+    "P": [
+      30,
+      17,
+      17,
+      30,
+      16,
+      16,
+      16
+    ],
+    "Q": [
+      14,
+      17,
+      17,
+      17,
+      21,
+      18,
+      13
+    ],
+    "R": [
+      30,
+      17,
+      17,
+      30,
+      20,
+      18,
+      17
+    ],
+    "S": [
+      15,
+      16,
+      16,
+      14,
+      1,
+      1,
+      30
+    ],
+    "T": [
+      31,
+      4,
+      4,
+      4,
+      4,
+      4,
+      4
+    ],
+    "U": [
+      17,
+      17,
+      17,
+      17,
+      17,
+      17,
+      14
+    ],
+    "V": [
+      17,
+      17,
+      17,
+      17,
+      17,
+      10,
+      4
+    ],
+    "W": [
+      17,
+      17,
+      17,
+      21,
+      21,
+      27,
+      17
+    ],
+    "X": [
+      17,
+      17,
+      10,
+      4,
+      10,
+      17,
+      17
+    ],
+    "Y": [
+      17,
+      17,
+      10,
+      4,
+      4,
+      4,
+      4
+    ],
+    "Z": [
+      31,
+      1,
+      2,
+      4,
+      8,
+      16,
+      31
+    ],
+    "°": [
+      6,
+      9,
+      6,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "sprites": [
+    [
+      ".........###......",
+      ".........#o#......",
+      "..........#.......",
+      ".....#########....",
+      "....#ooooooooo#...",
+      "...#oo##########..",
+      "...#o##ooo##ooo#..",
+      "..####oo#oo##o##..",
+      "..#oo#oo#oo##o##..",
+      "..####ooooo#ooo#..",
+      ".##oo##########...",
+      "##o##ooooo###.....",
+      "..###o#####o####..",
+      "....###ooo###oo#..",
+      "....#oo#####o##...",
+      "...#oo#....##o##..",
+      "...####....#####.."
+    ],
+    [
+      ".....##.....##....",
+      ".....#o#...#o#....",
+      ".....#########....",
+      "....#ooooooooo#...",
+      "...#oo#ooooo#oo#..",
+      "...#o##ooooo##o#..",
+      "...#ooooo#ooooo#..",
+      "....##ooooooo##...",
+      "..##..########....",
+      ".#oo###oooo#o####.",
+      ".#o###o#####o#oo#.",
+      "..###oo#ooo#####..",
+      ".....########.....",
+      "....#oo#...#oo#...",
+      "....####...####..."
+    ],
+    [
+      ".....##..........##.....",
+      ".....#o#........#o#.....",
+      ".....#oo########oo#.....",
+      "....#oooooooooooooo#....",
+      "....#oooooooooooooo#....",
+      "...#oooo##oooo##oooo#...",
+      "...#ooo#oo#oo#oo#ooo#...",
+      "...#oooooooooooooooo#...",
+      "...#ooooooo##ooooooo#...",
+      "....#ooooo#oo#ooooo#....",
+      ".##..#oooooooooooo#..##.",
+      "#oo#..############..#oo#",
+      "#ooo##oooooooooooo##ooo#",
+      ".##ooo#ooo#oo#ooo#ooo##.",
+      "...##o#oo######oo#o##...",
+      ".....##ooo####ooo##.....",
+      "......#oooo##oooo#......",
+      "......#oooooooooo#......",
+      "......############......",
+      "......#ooo#..#ooo#......",
+      ".....#oooo#..#oooo#.....",
+      ".....######..######....."
+    ],
+    [
+      "##..#..##",
+      "#o#o#o#o#",
+      ".#ooooo#.",
+      ".#######."
+    ]
+  ],
+  "templates": {
+    "after-dark": [
+      {
+        "h": 8,
+        "kind": "night",
+        "w": 13,
+        "x": 0,
+        "y": 0
+      },
+      {
+        "h": 8,
+        "kind": "fjord",
+        "w": 11,
+        "x": 13,
+        "y": 0
+      }
+    ],
+    "arcade": [
+      {
+        "h": 8,
+        "kind": "arcade-run",
+        "w": 16,
+        "x": 0,
+        "y": 0
+      },
+      {
+        "h": 4,
+        "kind": "game-clock",
+        "w": 8,
+        "x": 16,
+        "y": 0
+      },
+      {
+        "h": 4,
+        "kind": "game-power",
+        "w": 8,
+        "x": 16,
+        "y": 4
+      }
+    ],
+    "at-home": [
+      {
+        "h": 8,
+        "kind": "clock",
+        "w": 6,
+        "x": 0,
+        "y": 0
+      },
+      {
+        "h": 3,
+        "kind": "weather",
+        "w": 6,
+        "x": 6,
+        "y": 0
+      },
+      {
+        "h": 3,
+        "kind": "grid",
+        "w": 6,
+        "x": 12,
+        "y": 0
+      },
+      {
+        "h": 3,
+        "kind": "room",
+        "w": 6,
+        "x": 18,
+        "y": 0
+      },
+      {
+        "h": 5,
+        "kind": "ev",
+        "w": 6,
+        "x": 6,
+        "y": 3
+      },
+      {
+        "h": 5,
+        "kind": "printer1",
+        "w": 6,
+        "x": 12,
+        "y": 3
+      },
+      {
+        "h": 5,
+        "kind": "printer2",
+        "w": 6,
+        "x": 18,
+        "y": 3
+      }
+    ],
+    "code-desk": [
+      {
+        "h": 8,
+        "kind": "github",
+        "w": 15,
+        "x": 0,
+        "y": 0
+      },
+      {
+        "h": 5,
+        "kind": "dev-queue",
+        "w": 9,
+        "x": 15,
+        "y": 0
+      },
+      {
+        "h": 3,
+        "kind": "codex",
+        "w": 9,
+        "x": 15,
+        "y": 5
+      }
+    ],
+    "daily-brief": [
+      {
+        "h": 2,
+        "kind": "date",
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      {
+        "h": 6,
+        "kind": "next-event",
+        "w": 10,
+        "x": 0,
+        "y": 2
+      },
+      {
+        "h": 6,
+        "kind": "agenda",
+        "w": 8,
+        "x": 10,
+        "y": 2
+      },
+      {
+        "h": 6,
+        "kind": "departure",
+        "w": 6,
+        "x": 18,
+        "y": 2
+      }
+    ],
+    "dashboard": [
+      {
+        "h": 5,
+        "kind": "ev",
+        "readout": {
+          "art": "smart",
+          "captions": true,
+          "format": "focus",
+          "items": [
+            {
+              "key": "charge",
+              "size": 100
+            },
+            {
+              "icon": "none",
+              "key": "range",
+              "size": 100
+            },
+            {
+              "icon": "none",
+              "key": "cable",
+              "size": 100
+            },
+            {
+              "icon": "none",
+              "key": "chargePower",
+              "size": 100
+            }
+          ],
+          "scale": 92
+        },
+        "w": 8,
+        "x": 0,
+        "y": 0
+      },
+      {
+        "h": 5,
+        "kind": "printer1",
+        "readout": {
+          "art": "smart",
+          "captions": true,
+          "format": "focus",
+          "items": [
+            {
+              "key": "p1pct",
+              "size": 100
+            },
+            {
+              "icon": "none",
+              "key": "p1layer",
+              "size": 100
+            },
+            {
+              "icon": "none",
+              "key": "p1left",
+              "size": 100
+            },
+            {
+              "icon": "none",
+              "key": "p1bed",
+              "size": 100
+            }
+          ],
+          "scale": 92
+        },
+        "w": 8,
+        "x": 8,
+        "y": 0
+      },
+      {
+        "h": 5,
+        "kind": "printer2",
+        "readout": {
+          "art": "smart",
+          "captions": true,
+          "format": "focus",
+          "items": [
+            {
+              "key": "p2pct",
+              "size": 100
+            },
+            {
+              "icon": "none",
+              "key": "p2layer",
+              "size": 100
+            },
+            {
+              "icon": "none",
+              "key": "p2left",
+              "size": 100
+            },
+            {
+              "icon": "none",
+              "key": "p2bed",
+              "size": 100
+            }
+          ],
+          "scale": 92
+        },
+        "w": 8,
+        "x": 16,
+        "y": 0
+      },
+      {
+        "h": 3,
+        "kind": "energy",
+        "readout": {
+          "art": "smart",
+          "captions": true,
+          "format": "grid",
+          "items": [
+            {
+              "key": "time",
+              "size": 100
+            },
+            {
+              "key": "living",
+              "size": 100
+            },
+            {
+              "key": "grid",
+              "size": 100
+            },
+            {
+              "key": "hourCost",
+              "size": 100
+            }
+          ],
+          "scale": 82
+        },
+        "w": 24,
+        "x": 0,
+        "y": 5
+      }
+    ],
+    "daylight": [
+      {
+        "h": 8,
+        "kind": "sky-clock",
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      {
+        "h": 4,
+        "kind": "weather",
+        "readout": {
+          "art": "large",
+          "captions": true,
+          "format": "grid",
+          "items": [
+            {
+              "key": "outside",
+              "size": 100
+            },
+            {
+              "key": "feels",
+              "size": 100
+            },
+            {
+              "key": "rain",
+              "size": 100
+            },
+            {
+              "key": "wind",
+              "size": 100
+            }
+          ],
+          "scale": 90
+        },
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      {
+        "h": 4,
+        "kind": "room",
+        "readout": {
+          "art": "large",
+          "captions": true,
+          "format": "grid",
+          "items": [
+            {
+              "key": "living",
+              "size": 100
+            },
+            {
+              "key": "bedroom",
+              "size": 100
+            },
+            {
+              "key": "workshop",
+              "size": 100
+            },
+            {
+              "key": "co2",
+              "size": 100
+            }
+          ],
+          "scale": 90
+        },
+        "w": 12,
+        "x": 12,
+        "y": 4
+      }
+    ],
+    "departure": [
+      {
+        "h": 8,
+        "kind": "car",
+        "w": 11,
+        "x": 0,
+        "y": 0
+      },
+      {
+        "h": 6,
+        "kind": "battery",
+        "w": 13,
+        "x": 11,
+        "y": 0
+      },
+      {
+        "h": 2,
+        "kind": "departure",
+        "w": 13,
+        "x": 11,
+        "y": 6
+      }
+    ],
+    "energy-window": [
+      {
+        "h": 8,
+        "kind": "energy",
+        "w": 8,
+        "x": 0,
+        "y": 0
+      },
+      {
+        "h": 8,
+        "kind": "prices",
+        "w": 16,
+        "x": 8,
+        "y": 0
+      }
+    ],
+    "grove": [
+      {
+        "h": 8,
+        "kind": "grove",
+        "w": 14,
+        "x": 5,
+        "y": 0
+      },
+      {
+        "h": 4,
+        "kind": "leaf-time",
+        "w": 5,
+        "x": 0,
+        "y": 0
+      },
+      {
+        "h": 4,
+        "kind": "leaf-air",
+        "w": 5,
+        "x": 0,
+        "y": 4
+      },
+      {
+        "h": 4,
+        "kind": "leaf-grid",
+        "w": 5,
+        "x": 19,
+        "y": 0
+      },
+      {
+        "h": 4,
+        "kind": "leaf-gap",
+        "w": 5,
+        "x": 19,
+        "y": 4
+      }
+    ],
+    "home-lab": [
+      {
+        "h": 8,
+        "kind": "lab",
+        "w": 10,
+        "x": 0,
+        "y": 0
+      },
+      {
+        "h": 8,
+        "kind": "services",
+        "w": 14,
+        "x": 10,
+        "y": 0
+      }
+    ],
+    "hour-by-hour": [
+      {
+        "h": 8,
+        "kind": "weather",
+        "w": 6,
+        "x": 0,
+        "y": 0
+      },
+      {
+        "h": 8,
+        "kind": "forecast",
+        "w": 18,
+        "x": 6,
+        "y": 0
+      }
+    ],
+    "house-check": [
+      {
+        "h": 8,
+        "kind": "lights",
+        "w": 8,
+        "x": 0,
+        "y": 0
+      },
+      {
+        "h": 8,
+        "kind": "appliances",
+        "w": 8,
+        "x": 8,
+        "y": 0
+      },
+      {
+        "h": 8,
+        "kind": "plug-bank",
+        "w": 8,
+        "x": 16,
+        "y": 0
+      }
+    ],
+    "indoor-climate": [
+      {
+        "h": 8,
+        "kind": "lounge",
+        "w": 6,
+        "x": 0,
+        "y": 0
+      },
+      {
+        "h": 8,
+        "kind": "sleep",
+        "w": 6,
+        "x": 6,
+        "y": 0
+      },
+      {
+        "h": 8,
+        "kind": "studio-room",
+        "w": 6,
+        "x": 12,
+        "y": 0
+      },
+      {
+        "h": 8,
+        "kind": "climate-air",
+        "w": 6,
+        "x": 18,
+        "y": 0
+      }
+    ],
+    "meter-watch": [
+      {
+        "h": 8,
+        "kind": "hour-target",
+        "w": 16,
+        "x": 0,
+        "y": 0
+      },
+      {
+        "h": 8,
+        "kind": "plug-bank",
+        "w": 8,
+        "x": 16,
+        "y": 0
+      }
+    ],
+    "orbit": [
+      {
+        "h": 8,
+        "kind": "orbit",
+        "w": 14,
+        "x": 0,
+        "y": 0
+      },
+      {
+        "h": 3,
+        "kind": "day-progress",
+        "w": 10,
+        "x": 14,
+        "y": 0
+      },
+      {
+        "h": 5,
+        "kind": "rooms",
+        "readout": {
+          "art": "smart",
+          "captions": true,
+          "format": "grid",
+          "items": [
+            {
+              "key": "outside",
+              "size": 100
+            },
+            {
+              "key": "living",
+              "size": 100
+            },
+            {
+              "key": "workshop",
+              "size": 100
+            },
+            {
+              "key": "grid",
+              "size": 100
+            }
+          ],
+          "scale": 94
+        },
+        "w": 10,
+        "x": 14,
+        "y": 3
+      }
+    ],
+    "pipeline": [
+      {
+        "h": 8,
+        "kind": "pipeline",
+        "w": 14,
+        "x": 0,
+        "y": 0
+      },
+      {
+        "h": 5,
+        "kind": "dev-queue",
+        "w": 10,
+        "x": 14,
+        "y": 0
+      },
+      {
+        "h": 3,
+        "kind": "net-summary",
+        "w": 10,
+        "x": 14,
+        "y": 5
+      }
+    ],
+    "print-bench": [
+      {
+        "h": 2,
+        "kind": "print-status",
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      {
+        "h": 6,
+        "kind": "printer1",
+        "w": 12,
+        "x": 0,
+        "y": 2
+      },
+      {
+        "h": 6,
+        "kind": "printer2",
+        "w": 12,
+        "x": 12,
+        "y": 2
+      }
+    ],
+    "village": [
+      {
+        "h": 8,
+        "kind": "pixel-village",
+        "w": 14,
+        "x": 0,
+        "y": 0
+      },
+      {
+        "h": 4,
+        "kind": "game-weather",
+        "w": 10,
+        "x": 14,
+        "y": 0
+      },
+      {
+        "h": 4,
+        "kind": "game-car",
+        "w": 10,
+        "x": 14,
+        "y": 4
+      }
+    ]
+  },
+  "themes": {
+    "arcade": {
+      "body": 4,
+      "border": "none",
+      "caps": false,
+      "font": 4,
+      "headers": "plain",
+      "horizontal": "solid",
+      "icons": "auto",
+      "inset": 2,
+      "internal": "solid",
+      "label": 4,
+      "mode": "paper",
+      "preset": "arcade",
+      "progress": "blocks",
+      "scale": 100,
+      "stroke": 3,
+      "vertical": "solid",
+      "weight": 600
+    },
+    "code-desk": {
+      "body": 4,
+      "border": "none",
+      "caps": false,
+      "font": 3,
+      "headers": "plain",
+      "horizontal": "solid",
+      "icons": "auto",
+      "inset": 0,
+      "internal": "dots",
+      "label": 0,
+      "mode": "paper",
+      "preset": "code-desk",
+      "progress": "blocks",
+      "scale": 100,
+      "stroke": 2,
+      "vertical": "solid",
+      "weight": 600
+    },
+    "dashboard": {
+      "body": 0,
+      "border": "none",
+      "caps": false,
+      "font": 3,
+      "headers": "underline",
+      "horizontal": "solid",
+      "icons": "auto",
+      "inset": 4,
+      "internal": "dots",
+      "label": 0,
+      "mode": "paper",
+      "preset": "dashboard",
+      "progress": "blocks",
+      "scale": 100,
+      "stroke": 2,
+      "vertical": "double",
+      "weight": 600
+    },
+    "daylight": {
+      "body": 0,
+      "border": "none",
+      "caps": false,
+      "font": 5,
+      "headers": "plain",
+      "horizontal": "wave",
+      "icons": "auto",
+      "inset": 5,
+      "internal": "solid",
+      "label": 0,
+      "mode": "paper",
+      "preset": "daylight",
+      "progress": "line",
+      "scale": 100,
+      "stroke": 2,
+      "vertical": "solid",
+      "weight": 600
+    },
+    "folio": {
+      "body": 1,
+      "border": "double",
+      "caps": true,
+      "font": 1,
+      "headers": "plain",
+      "horizontal": "none",
+      "icons": "off",
+      "inset": 6,
+      "internal": "double",
+      "label": 3,
+      "mode": "paper",
+      "preset": "folio",
+      "progress": "line",
+      "scale": 100,
+      "stroke": 2,
+      "vertical": "none",
+      "weight": 600
+    },
+    "gazette": {
+      "body": 1,
+      "border": "none",
+      "caps": false,
+      "font": 2,
+      "headers": "plain",
+      "horizontal": "double",
+      "icons": "off",
+      "inset": 3,
+      "internal": "solid",
+      "label": 1,
+      "mode": "paper",
+      "preset": "gazette",
+      "progress": "line",
+      "scale": 95,
+      "stroke": 2,
+      "vertical": "diamond",
+      "weight": 700
+    },
+    "grove": {
+      "body": 0,
+      "border": "none",
+      "caps": false,
+      "font": 1,
+      "headers": "plain",
+      "horizontal": "branch",
+      "icons": "auto",
+      "inset": 4,
+      "internal": "dots",
+      "label": 0,
+      "mode": "paper",
+      "preset": "grove",
+      "progress": "dots",
+      "scale": 100,
+      "stroke": 2,
+      "vertical": "none",
+      "weight": 600
+    },
+    "home-lab": {
+      "body": 4,
+      "border": "none",
+      "caps": false,
+      "font": 3,
+      "headers": "plain",
+      "horizontal": "solid",
+      "icons": "auto",
+      "inset": 0,
+      "internal": "dots",
+      "label": 0,
+      "mode": "paper",
+      "preset": "home-lab",
+      "progress": "blocks",
+      "scale": 100,
+      "stroke": 2,
+      "vertical": "solid",
+      "weight": 600
+    },
+    "house-check": {
+      "body": 0,
+      "border": "none",
+      "caps": false,
+      "font": 6,
+      "headers": "plain",
+      "horizontal": "solid",
+      "icons": "auto",
+      "inset": 3,
+      "internal": "dots",
+      "label": 0,
+      "mode": "paper",
+      "preset": "house-check",
+      "progress": "blocks",
+      "scale": 100,
+      "stroke": 2,
+      "vertical": "solid",
+      "weight": 600
+    },
+    "indoor-climate": {
+      "body": 5,
+      "border": "none",
+      "caps": false,
+      "font": 5,
+      "headers": "plain",
+      "horizontal": "solid",
+      "icons": "auto",
+      "inset": 2,
+      "internal": "solid",
+      "label": 0,
+      "mode": "paper",
+      "preset": "indoor-climate",
+      "progress": "blocks",
+      "scale": 100,
+      "stroke": 2,
+      "vertical": "none",
+      "weight": 700
+    },
+    "ledger": {
+      "body": 0,
+      "border": "none",
+      "caps": false,
+      "font": 3,
+      "headers": "plain",
+      "horizontal": "solid",
+      "icons": "auto",
+      "inset": 4,
+      "internal": "none",
+      "label": 0,
+      "mode": "paper",
+      "preset": "ledger",
+      "progress": "blocks",
+      "scale": 100,
+      "stroke": 2,
+      "vertical": "solid",
+      "weight": 600
+    },
+    "linen": {
+      "body": 5,
+      "border": "round",
+      "caps": false,
+      "font": 5,
+      "headers": "plain",
+      "horizontal": "none",
+      "icons": "auto",
+      "inset": 5,
+      "internal": "dots",
+      "label": 5,
+      "mode": "paper",
+      "preset": "linen",
+      "progress": "dots",
+      "scale": 96,
+      "stroke": 2,
+      "vertical": "none",
+      "weight": 700
+    },
+    "meter-watch": {
+      "body": 0,
+      "border": "none",
+      "caps": false,
+      "font": 3,
+      "headers": "plain",
+      "horizontal": "solid",
+      "icons": "auto",
+      "inset": 1,
+      "internal": "solid",
+      "label": 0,
+      "mode": "paper",
+      "preset": "meter-watch",
+      "progress": "blocks",
+      "scale": 100,
+      "stroke": 2,
+      "vertical": "solid",
+      "weight": 600
+    },
+    "nocturne": {
+      "body": 5,
+      "border": "none",
+      "caps": false,
+      "font": 1,
+      "headers": "plain",
+      "horizontal": "diamond",
+      "icons": "off",
+      "inset": 5,
+      "internal": "diamond",
+      "label": 5,
+      "mode": "night",
+      "preset": "nocturne",
+      "progress": "line",
+      "scale": 100,
+      "stroke": 2,
+      "vertical": "dots",
+      "weight": 600
+    },
+    "nord": {
+      "body": 6,
+      "border": "none",
+      "caps": false,
+      "font": 6,
+      "headers": "plain",
+      "horizontal": "solid",
+      "icons": "off",
+      "inset": 8,
+      "internal": "solid",
+      "label": 0,
+      "mode": "paper",
+      "preset": "nord",
+      "progress": "capsule",
+      "scale": 94,
+      "stroke": 1,
+      "vertical": "none",
+      "weight": 400
+    },
+    "orbit": {
+      "body": 0,
+      "border": "none",
+      "caps": true,
+      "font": 3,
+      "headers": "plain",
+      "horizontal": "stars",
+      "icons": "auto",
+      "inset": 4,
+      "internal": "dots",
+      "label": 4,
+      "mode": "night",
+      "preset": "orbit",
+      "progress": "line",
+      "scale": 100,
+      "stroke": 2,
+      "vertical": "stars",
+      "weight": 700
+    },
+    "pipeline": {
+      "body": 4,
+      "border": "none",
+      "caps": false,
+      "font": 4,
+      "headers": "plain",
+      "horizontal": "solid",
+      "icons": "auto",
+      "inset": 2,
+      "internal": "solid",
+      "label": 4,
+      "mode": "night",
+      "preset": "pipeline",
+      "progress": "blocks",
+      "scale": 100,
+      "stroke": 2,
+      "vertical": "solid",
+      "weight": 600
+    },
+    "platform": {
+      "body": 0,
+      "border": "none",
+      "caps": true,
+      "font": 3,
+      "headers": "tag",
+      "horizontal": "solid",
+      "icons": "off",
+      "inset": 4,
+      "internal": "solid",
+      "label": 3,
+      "mode": "lead",
+      "preset": "platform",
+      "progress": "solid",
+      "scale": 106,
+      "stroke": 4,
+      "vertical": "solid",
+      "weight": 700
+    },
+    "relay": {
+      "body": 4,
+      "border": "corners",
+      "caps": true,
+      "font": 4,
+      "headers": "underline",
+      "horizontal": "dash",
+      "icons": "auto",
+      "inset": 6,
+      "internal": "dots",
+      "label": 4,
+      "mode": "paper",
+      "preset": "relay",
+      "progress": "hatch",
+      "scale": 94,
+      "stroke": 2,
+      "vertical": "dashdot",
+      "weight": 600
+    },
+    "studio": {
+      "body": 0,
+      "border": "none",
+      "caps": false,
+      "font": 0,
+      "headers": "plain",
+      "horizontal": "solid",
+      "icons": "auto",
+      "inset": 0,
+      "internal": "solid",
+      "label": 0,
+      "mode": "paper",
+      "preset": "studio",
+      "progress": "blocks",
+      "scale": 100,
+      "stroke": 2,
+      "vertical": "solid",
+      "weight": 600
+    },
+    "terminal": {
+      "body": 0,
+      "border": "none",
+      "caps": false,
+      "font": 4,
+      "headers": "plain",
+      "horizontal": "none",
+      "icons": "auto",
+      "inset": 5,
+      "internal": "dashdot",
+      "label": 4,
+      "mode": "alternate",
+      "preset": "terminal",
+      "progress": "capsule",
+      "scale": 100,
+      "stroke": 2,
+      "vertical": "none",
+      "weight": 700
+    },
+    "village": {
+      "body": 5,
+      "border": "none",
+      "caps": false,
+      "font": 5,
+      "headers": "plain",
+      "horizontal": "dash",
+      "icons": "auto",
+      "inset": 1,
+      "internal": "dots",
+      "label": 5,
+      "mode": "paper",
+      "preset": "village",
+      "progress": "blocks",
+      "scale": 100,
+      "stroke": 2,
+      "vertical": "solid",
+      "weight": 700
+    },
+    "workshop": {
+      "body": 0,
+      "border": "none",
+      "caps": true,
+      "font": 6,
+      "headers": "tag",
+      "horizontal": "slash",
+      "icons": "auto",
+      "inset": 4,
+      "internal": "dash",
+      "label": 3,
+      "mode": "paper",
+      "preset": "workshop",
+      "progress": "blocks",
+      "scale": 100,
+      "stroke": 3,
+      "vertical": "ticks",
+      "weight": 700
+    }
+  },
+  "widgets": {
+    "agenda": {
+      "group": "Calendar",
+      "h": 6,
+      "icon": "list",
+      "label": "Later events",
+      "w": 8
+    },
+    "air": {
+      "group": "Power & home",
+      "h": 8,
+      "icon": "wind",
+      "label": "Air quality",
+      "w": 8
+    },
+    "appliances": {
+      "group": "Household",
+      "h": 8,
+      "icon": "home",
+      "label": "Appliances",
+      "w": 8
+    },
+    "arcade-run": {
+      "group": "Pixel art",
+      "h": 8,
+      "icon": "printer",
+      "label": "Print race",
+      "w": 16
+    },
+    "battery": {
+      "group": "Vehicle",
+      "h": 6,
+      "icon": "battery",
+      "label": "Battery & range",
+      "w": 13
+    },
+    "calendar-month": {
+      "group": "Dynamic",
+      "h": 5,
+      "icon": "calendar",
+      "label": "Month calendar",
+      "w": 6
+    },
+    "car": {
+      "group": "Vehicle",
+      "h": 8,
+      "icon": "plug",
+      "label": "Vehicle & cable",
+      "w": 11
+    },
+    "charge-ring": {
+      "group": "Dynamic",
+      "h": 4,
+      "icon": "car",
+      "label": "EV charge ring",
+      "w": 5
+    },
+    "climate-air": {
+      "group": "Interiors",
+      "h": 8,
+      "icon": "wind",
+      "label": "Air & outdoors",
+      "w": 6
+    },
+    "clock": {
+      "group": "Time & weather",
+      "h": 8,
+      "icon": "clock",
+      "label": "Analogue clock",
+      "w": 6
+    },
+    "code": {
+      "group": "Development",
+      "h": 8,
+      "icon": "code",
+      "label": "Project status",
+      "w": 8
+    },
+    "codex": {
+      "group": "Development",
+      "h": 3,
+      "icon": "terminal",
+      "label": "Codex usage",
+      "w": 9
+    },
+    "date": {
+      "group": "Calendar",
+      "h": 2,
+      "icon": "calendar",
+      "label": "Date & time",
+      "w": 24
+    },
+    "day-progress": {
+      "group": "Dynamic",
+      "h": 3,
+      "icon": "sun",
+      "label": "Day progress",
+      "w": 6
+    },
+    "departure": {
+      "group": "Vehicle",
+      "h": 6,
+      "icon": "cloud",
+      "label": "Before leaving",
+      "w": 6
+    },
+    "dev-queue": {
+      "group": "Development",
+      "h": 5,
+      "icon": "branch",
+      "label": "Reviews & builds",
+      "w": 9
+    },
+    "digital": {
+      "group": "Time & weather",
+      "h": 4,
+      "icon": "timer",
+      "label": "Digital clock",
+      "w": 6
+    },
+    "energy": {
+      "group": "Power & home",
+      "h": 8,
+      "icon": "bolt",
+      "label": "Power & energy",
+      "w": 8
+    },
+    "ev": {
+      "group": "Vehicle",
+      "h": 5,
+      "icon": "car",
+      "label": "Vehicle summary",
+      "w": 6
+    },
+    "fjord": {
+      "group": "Time & weather",
+      "h": 8,
+      "icon": "mountain",
+      "label": "Fjord at night",
+      "w": 11
+    },
+    "forecast": {
+      "group": "Time & weather",
+      "h": 8,
+      "icon": "rain",
+      "label": "Hourly forecast",
+      "w": 18
+    },
+    "game-car": {
+      "group": "Pixel art",
+      "h": 4,
+      "icon": "heart",
+      "label": "Charge hearts",
+      "w": 10
+    },
+    "game-clock": {
+      "group": "Pixel art",
+      "h": 4,
+      "icon": "clock",
+      "label": "Workshop clock",
+      "w": 8
+    },
+    "game-power": {
+      "group": "Pixel art",
+      "h": 4,
+      "icon": "bolt",
+      "label": "Power score",
+      "w": 8
+    },
+    "game-weather": {
+      "group": "Pixel art",
+      "h": 4,
+      "icon": "cloud",
+      "label": "Pixel weather",
+      "w": 10
+    },
+    "github": {
+      "group": "Development",
+      "h": 8,
+      "icon": "branch",
+      "label": "GitHub activity",
+      "w": 15
+    },
+    "grid": {
+      "group": "Power & home",
+      "h": 3,
+      "icon": "bolt",
+      "label": "Grid power",
+      "w": 5
+    },
+    "grid-dial": {
+      "group": "Dynamic",
+      "h": 4,
+      "icon": "bolt",
+      "label": "Grid load dial",
+      "w": 5
+    },
+    "grove": {
+      "group": "Dynamic",
+      "h": 8,
+      "icon": "leaf",
+      "label": "Temperature tree",
+      "w": 14
+    },
+    "hour-target": {
+      "group": "Household",
+      "h": 8,
+      "icon": "bolt",
+      "label": "Forecast vs. target",
+      "w": 16
+    },
+    "house": {
+      "group": "Power & home",
+      "h": 8,
+      "icon": "home",
+      "label": "House section",
+      "w": 10
+    },
+    "lab": {
+      "group": "Systems",
+      "h": 8,
+      "icon": "server",
+      "label": "Home lab",
+      "w": 10
+    },
+    "leaf-air": {
+      "group": "Botanical",
+      "h": 4,
+      "icon": "wind",
+      "label": "Grove air",
+      "w": 5
+    },
+    "leaf-gap": {
+      "group": "Botanical",
+      "h": 4,
+      "icon": "thermometer",
+      "label": "Grove difference",
+      "w": 5
+    },
+    "leaf-grid": {
+      "group": "Botanical",
+      "h": 4,
+      "icon": "leaf",
+      "label": "Grove energy",
+      "w": 5
+    },
+    "leaf-time": {
+      "group": "Botanical",
+      "h": 4,
+      "icon": "moon",
+      "label": "Grove clock",
+      "w": 5
+    },
+    "lights": {
+      "group": "Household",
+      "h": 8,
+      "icon": "light",
+      "label": "Lights & motion",
+      "w": 8
+    },
+    "live-clock": {
+      "group": "Dynamic",
+      "h": 3,
+      "icon": "clock",
+      "label": "Local clock",
+      "w": 5
+    },
+    "lounge": {
+      "group": "Interiors",
+      "h": 8,
+      "icon": "home",
+      "label": "Living room",
+      "w": 6
+    },
+    "meter-card": {
+      "group": "Household",
+      "h": 8,
+      "icon": "bolt",
+      "label": "Energy budget",
+      "w": 7
+    },
+    "nameplate": {
+      "h": 2,
+      "icon": "none",
+      "label": "Name tile",
+      "w": 6
+    },
+    "net-summary": {
+      "group": "Development",
+      "h": 3,
+      "icon": "wifi",
+      "label": "Internet health",
+      "w": 10
+    },
+    "network": {
+      "group": "Household",
+      "h": 5,
+      "icon": "wifi",
+      "label": "Network & uptime",
+      "w": 10
+    },
+    "next-event": {
+      "group": "Calendar",
+      "h": 6,
+      "icon": "bell",
+      "label": "Next event",
+      "w": 10
+    },
+    "night": {
+      "group": "Time & weather",
+      "h": 8,
+      "icon": "moon",
+      "label": "Bedside clock",
+      "w": 13
+    },
+    "orbit": {
+      "group": "Dynamic",
+      "h": 8,
+      "icon": "globe",
+      "label": "Progress orbits",
+      "w": 14
+    },
+    "picture": {
+      "h": 4,
+      "icon": "camera",
+      "label": "Picture",
+      "w": 8
+    },
+    "pipeline": {
+      "group": "Development",
+      "h": 8,
+      "icon": "terminal",
+      "label": "Commit week",
+      "w": 14
+    },
+    "pixel-village": {
+      "group": "Pixel art",
+      "h": 8,
+      "icon": "home",
+      "label": "Pixel village",
+      "w": 14
+    },
+    "plug-bank": {
+      "group": "Household",
+      "h": 8,
+      "icon": "plug",
+      "label": "Power per plug",
+      "w": 8
+    },
+    "prices": {
+      "group": "Power & home",
+      "h": 8,
+      "icon": "chart",
+      "label": "Price chart",
+      "w": 16
+    },
+    "print-duo": {
+      "group": "Dynamic",
+      "h": 4,
+      "icon": "printer",
+      "label": "Printer comparison",
+      "w": 7
+    },
+    "print-status": {
+      "group": "Workshop",
+      "h": 2,
+      "icon": "layers",
+      "label": "Print bench status",
+      "w": 24
+    },
+    "printer1": {
+      "group": "Workshop",
+      "h": 6,
+      "icon": "printer",
+      "label": "Printer 1",
+      "w": 12
+    },
+    "printer2": {
+      "group": "Workshop",
+      "h": 6,
+      "icon": "cube",
+      "label": "Printer 2",
+      "w": 12
+    },
+    "range": {
+      "group": "Vehicle",
+      "h": 3,
+      "icon": "car",
+      "label": "Driving range",
+      "w": 6
+    },
+    "room": {
+      "group": "Power & home",
+      "h": 3,
+      "icon": "thermometer",
+      "label": "Room temperature",
+      "w": 6
+    },
+    "rooms": {
+      "group": "Power & home",
+      "h": 8,
+      "icon": "bed",
+      "label": "Two rooms",
+      "w": 6
+    },
+    "sensor": {
+      "group": "Power & home",
+      "h": 4,
+      "icon": "gauge",
+      "label": "Home Assistant sensor",
+      "w": 6
+    },
+    "services": {
+      "group": "Systems",
+      "h": 8,
+      "icon": "activity",
+      "label": "Service readings",
+      "w": 14
+    },
+    "sky-clock": {
+      "group": "Dynamic",
+      "h": 8,
+      "icon": "sun",
+      "label": "Sky clock",
+      "w": 12
+    },
+    "sleep": {
+      "group": "Interiors",
+      "h": 8,
+      "icon": "bed",
+      "label": "Bedroom",
+      "w": 6
+    },
+    "studio-room": {
+      "group": "Interiors",
+      "h": 8,
+      "icon": "wrench",
+      "label": "Workshop",
+      "w": 6
+    },
+    "symbol": {
+      "h": 4,
+      "icon": "star",
+      "label": "Icon tile",
+      "w": 4
+    },
+    "temperature-gap": {
+      "group": "Dynamic",
+      "h": 3,
+      "icon": "thermometer",
+      "label": "Indoor / outdoor gap",
+      "w": 5
+    },
+    "weather": {
+      "group": "Time & weather",
+      "h": 4,
+      "icon": "cloud",
+      "label": "Current weather",
+      "w": 6
+    }
+  }
+}
