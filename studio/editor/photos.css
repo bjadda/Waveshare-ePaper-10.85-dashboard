@@ -18,6 +18,8 @@
 #phHomeBar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;background:var(--mint);padding:13px;border:1px solid #b3d6c9;border-radius:11px;margin-bottom:15px}
 #photoStudio #phHomeStatus{grid-column:1/-1;margin:0;font-size:15px;color:var(--ink)}
 #phHomeList{width:100%;max-width:100%;text-overflow:ellipsis;font-size:16px}
+#phHomePassword{width:100%;min-width:0;min-height:40px;font-size:16px}
+#phHomeSetup{grid-column:1/-1;color:var(--teal);text-decoration:underline}
 #phHomeRetry{grid-column:1/-1;justify-self:start}
 #photoStudio .phSources span,#photoStudio .phListHead span,#photoStudio p{font-size:14px;color:var(--sub)}
 #photoStudio .phGrid{display:grid;align-items:stretch;min-width:0}

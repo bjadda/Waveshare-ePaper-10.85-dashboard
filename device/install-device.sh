@@ -18,8 +18,14 @@ base="$HOME/paperboard"
 current="$base/current"
 system=/etc/systemd/system
 backups=/var/lib/paperboard
-mkdir -p "$base/releases"
-exec 9>"$base/install.lock"
+for directory in "$base" "$base/releases"; do
+    [[ ! -L $directory ]] || fail "A Paperboard storage directory is a symbolic link."
+    if [[ ! -e $directory ]]; then mkdir -m 0700 "$directory"; fi
+    [[ -d $directory && -O $directory ]] || fail "Check the Paperboard storage directory owner."
+    chmod 0700 "$directory"
+done
+[[ ! -L $base/install.lock ]] || fail "The installation lock is a symbolic link."
+exec 9>>"$base/install.lock"
 flock -n 9 || fail "Another Paperboard installation is running."
 panel=epaper-dashboard.service
 services=("$panel" paperboard-web.service paperboard-restart.path)
@@ -27,13 +33,24 @@ services=("$panel" paperboard-web.service paperboard-restart.path)
 units=("$panel" "$panel.d/zz-paperboard.conf" paperboard-web.service
        paperboard-restart.path paperboard-restart.service)
 
+managed_release() {
+    local path=$1
+    [[ $path == "$base/releases/${path##*/}" && ${path##*/} =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ &&
+       ! -L $path && -d $path && -O $path ]]
+}
+
+root_backup() {
+    as_root test -d "$1" && as_root test ! -L "$1" &&
+        [[ $(as_root stat -c '%u:%a' "$1") == 0:700 ]]
+}
+
 switch_to() {
     local target=$1
     if [[ -z $target ]]; then
         if [[ -L $current ]]; then unlink "$current"; fi
         return
     fi
-    [[ $target == "$base"/releases/* && -d $target ]] || return 1
+    managed_release "$target" || return 1
     ln -s "$target" "$base/.switch-$$" || return 1
     mv -Tf "$base/.switch-$$" "$current"
 }
@@ -42,7 +59,11 @@ save_previous() {
     local unit
     mkdir "$release/.rollback"
     printf '%s\n' "$previous" >"$release/.rollback/previous"
-    as_root install -d -m 0700 "$backups" "$backup"
+    if as_root test ! -e "$backups"; then
+        as_root mkdir -m 0700 "$backups"
+    fi
+    root_backup "$backups" || fail "The Paperboard service backup directory must be private and root-owned."
+    as_root mkdir -m 0700 "$backup"
     for unit in "${units[@]}"; do
         if as_root test -L "$system/$unit"; then
             fail "A managed unit is a symbolic link. No changes were applied."
@@ -63,8 +84,10 @@ save_previous() {
 
 rollback() {
     local unit failed=0
-    [[ -f $release/.rollback/ready ]] && as_root test -d "$backup" || return 1
+    [[ ! -L $release/.rollback && -f $release/.rollback/ready ]] &&
+        root_backup "$backups" && root_backup "$backup" || return 1
     read -r previous <"$release/.rollback/previous" || return 1
+    [[ -z $previous ]] || managed_release "$previous" || return 1
     # Never ask systemd to execute anything from the caller's backup directory.
     for unit in paperboard-restart.path paperboard-web.service "$panel"; do
         control stop "$unit" 2>/dev/null || true
@@ -91,7 +114,7 @@ rollback() {
 previous=
 if [[ -L $current ]]; then
     previous=$(readlink -f "$current")
-    [[ $previous == "$base"/releases/* && -d $previous ]] || fail "Unrecognized current release."
+    managed_release "$previous" || fail "Unrecognized current release."
 elif [[ -e $current ]]; then
     fail "The current release path must be a symlink."
 fi
@@ -156,14 +179,10 @@ for item in main.py paperboard.py studio_server.py config_server.py config dashb
     if [[ -e $item ]]; then cp -R "$item" "$release/"; fi
 done
 old=${previous:-"$HOME/dashboard"}
-for item in dashboard_config.json hub.json config.env credentials.json token.json strava_token.json \
-            roborock_session.pkl roborock_stats.json antigravity_creds.json claude_creds.json openai_creds.json; do
-    if [[ -f $old/$item ]]; then install -m 0600 "$old/$item" "$release/$item"; fi
-done
 cd "$release"
 "$python" studio/editor/build.py
 stage 55 "Preparing configuration and HTTPS"
-"$python" device/prepare.py | while IFS= read -r line; do
+"$python" device/prepare.py --from "$old" | while IFS= read -r line; do
     case "$line" in
         "Dashboard address "*|"Certificate SHA-256 "*) printf '%s\n' "$line" >&3 ;;
         *) printf '%s\n' "$line" ;;

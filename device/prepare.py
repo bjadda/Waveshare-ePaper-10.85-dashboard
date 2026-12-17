@@ -7,16 +7,96 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import socket
 import ssl
 import subprocess
 import sys
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from dashboard import dashboard_config as cfg, dashboard_defaults
 from dashboard.access import AUTH, atomic
+from dashboard.private_store import check_owner, private_file
 from paperboard import PAIR, paired
+
+# No directory copies. These are the only files transferred between releases.
+PRIVATE_FILES = ('dashboard_config.json', 'hub.json', 'config.env', 'credentials.json',
+                 'token.json', 'strava_token.json', 'roborock_session.pkl',
+                 'roborock_stats.json', 'antigravity_creds.json', 'claude_creds.json',
+                 'openai_creds.json')
+KEY_FILES = ('device.pem', 'device.key', 'device.json', 'password.json',
+             'sessions.json', 'github-client-id', '.github.lock')
+
+
+def _owned_directory(path, tighten=True):
+    # Never chmod through a link, including a link to a different owner.
+    check_owner(path.lstat(), directory=True)
+    if hasattr(os, 'O_DIRECTORY'):
+        fd = os.open(path, os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY)
+        try:
+            info = os.fstat(fd)
+            check_owner(info, directory=True)
+            if tighten and (info.st_mode & 0o7777) != 0o700:
+                os.fchmod(fd, 0o700)
+        finally:
+            os.close(fd)
+
+
+def _protect(path, *, destination=None, tighten=True):
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return
+    check_owner(info)
+    flags = getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0)
+    with open(path, 'rb', opener=lambda name, mode: os.open(name, mode | flags)) as source:
+        info = os.fstat(source.fileno())
+        check_owner(info)
+        if tighten and os.name == 'posix' and (info.st_mode & 0o7777) != 0o600:
+            os.fchmod(source.fileno(), 0o600)
+        if destination is not None:
+            with private_file(destination, binary=True) as output:
+                shutil.copyfileobj(source, output)
+
+
+def stage_settings(old):
+    """Harden known managed files. Do not change the legacy installation."""
+    home = Path.home()
+    base = home / 'paperboard'
+    releases = base / 'releases'
+    if ROOT.parent != releases or ROOT.resolve(strict=True) != ROOT:
+        raise ValueError('Install from a staged Paperboard release.')
+    legacy = old == home / 'dashboard'
+    if not legacy and (old.parent != releases or old == ROOT or old.resolve(strict=True) != old):
+        raise ValueError('The previous release is outside the managed releases directory.')
+    for directory in (base, releases, ROOT):
+        _owned_directory(directory)
+
+    # Never follow unrelated entries, modify archived contents or copy older
+    # credentials over a newer account. Harden retained rollback copies in place.
+    for directory in releases.iterdir():
+        if (directory not in (old, ROOT)
+                and re.fullmatch(r'[0-9]{8}T[0-9]{6}Z-[a-zA-Z0-9]{8}', directory.name)
+                and not directory.is_symlink() and directory.is_dir()):
+            _owned_directory(directory)
+            for name in PRIVATE_FILES:
+                _protect(directory / name)
+    if legacy and not old.exists() and not old.is_symlink():
+        return
+    _owned_directory(old, tighten=not legacy)
+    for name in PRIVATE_FILES:
+        _protect(old / name, destination=ROOT / name, tighten=not legacy)
+
+
+def secure_keys():
+    AUTH.mkdir(mode=0o700, parents=True, exist_ok=True)
+    _owned_directory(AUTH)
+    for path in AUTH.iterdir():
+        if path.name in KEY_FILES or re.fullmatch(r'(ha|gh)-[0-9a-f]{32}\.json', path.name):
+            _protect(path)
+
 
 def network():
     hostname=socket.gethostname().split('.')[0].lower()
@@ -31,8 +111,7 @@ def network():
     return hostname,ips
 
 def certificate():
-    AUTH.mkdir(mode=0o700,parents=True,exist_ok=True)
-    AUTH.chmod(0o700)
+    secure_keys()
     hostname,ips=network()
     full=hostname+'.local'
     cert,key=AUTH/'device.pem', AUTH/'device.key'
@@ -40,12 +119,15 @@ def certificate():
         ['openssl','x509','-in',str(cert),'-noout','-checkend','864000','-checkhost',full],
         stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL):
         names=','.join(['DNS:'+full,'DNS:'+hostname]+['IP:'+ip for ip in ips])
-        subprocess.run(['openssl','req','-new','-x509','-newkey','ec','-pkeyopt','ec_paramgen_curve:prime256v1',
-                        '-nodes','-days','365','-sha256','-subj','/CN='+full,'-addext','subjectAltName='+names,
-                        '-addext','basicConstraints=critical,CA:FALSE','-addext','extendedKeyUsage=serverAuth',
-                        '-out',str(cert)+'.new','-keyout',str(key)+'.new'],check=True)
-        os.replace(str(key)+'.new',key)
-        os.replace(str(cert)+'.new',cert)
+        with tempfile.TemporaryDirectory(dir=AUTH) as scratch:
+            new_cert,new_key = Path(scratch)/'device.pem', Path(scratch)/'device.key'
+            subprocess.run(['openssl','req','-new','-x509','-newkey','ec','-pkeyopt','ec_paramgen_curve:prime256v1',
+                            '-nodes','-days','365','-sha256','-subj','/CN='+full,'-addext','subjectAltName='+names,
+                            '-addext','basicConstraints=critical,CA:FALSE','-addext','extendedKeyUsage=serverAuth',
+                            '-out',str(new_cert),'-keyout',str(new_key)],check=True)
+            ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER).load_cert_chain(new_cert,new_key)
+            _protect(new_key, destination=key)
+            _protect(new_cert, destination=cert)
     ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.load_cert_chain(cert,key)
     digest=hashlib.sha256(ssl.PEM_cert_to_DER_cert(cert.read_text())).hexdigest().upper()
@@ -97,5 +179,9 @@ def migrate():
 
 if __name__=='__main__':
     os.umask(0o077)
+    if len(sys.argv) == 3 and sys.argv[1] == '--from':
+        stage_settings(Path(sys.argv[2]))
+    elif len(sys.argv) != 1:
+        raise SystemExit('Usage: prepare.py [--from OLD_RELEASE]')
     migrate()
     certificate()

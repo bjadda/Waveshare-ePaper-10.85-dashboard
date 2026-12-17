@@ -10,7 +10,7 @@
 
 ## Import a still from Home Assistant
 
-In the signed-in Pi editor, connect Home Assistant first. Open **Pictures → Import → Home Assistant** to request the available cameras. Select one and press **Get still**. Check the picture, crop it and select **Add to Mine** if you want to keep it. The camera selector expires after two minutes. Use **Refresh camera list** if prompted.
+In the signed-in Pi editor, connect Home Assistant first. Open **Pictures → Import → Home Assistant** to request the available cameras. On LAN, confirm your Paperboard password to unlock cameras in that browser for five minutes. Select one and press **Get still**. Check the picture, crop it and select **Add to Mine** if you want to keep it. The camera selector expires after two minutes. Use **Refresh camera list** if prompted. See [camera permissions and limits](camera.md).
 
 Opening Photo studio does not contact a camera. The Pi requests a single image only when you press **Get still**. There is no stream or automatic refresh. Camera labels and selection tokens stay out of saved pictures. Use a generic picture name and check the background before sharing. Adding a still to the Daily album makes that picture eligible for display on any dashboard using the album.
 

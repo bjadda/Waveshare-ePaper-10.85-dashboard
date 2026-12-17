@@ -11,7 +11,7 @@ Use a Raspberry Pi with a Waveshare 10.85-inch e-paper HAT+ connected before pow
 3. The visual editor opens on the Pi. Start with **Connections**. On a phone, tap **Menu → Connections**. Upgrades keep the existing layout running until you choose **Apply to Pi**.
 4. Connect your services below. Open **Data library** to check values, units and freshness. **Suggested dashboards** offers layouts based on available readings. A new profile can also start with any of 19 examples under **Add dashboard**.
 5. Select a tile and choose **Readings** to display up to eight values with individual sizes and labels. **Order & timing** sets rotation, with optional durations per dashboard from 1 to 1,440 minutes. **Global settings** covers shared sizing and the day/night schedule. **Apply to Pi** saves all profiles and activates the selected profile. The display refreshes once per minute with the browser closed.
-6. Set a password under **Connections → Device & classic settings → Device** for phone access if desired. This disables screen-code requests and signs out other browsers. Close the installer when finished.
+6. Set a unique password under **Connections → Device & classic settings → Device**. This disables screen-code requests, signs out other browsers and enables password confirmation for Home Assistant cameras. Close the installer when finished.
 
 ## Integration Hub
 
@@ -109,7 +109,7 @@ In **Profiles**, choose **Rotate**. Start with **Ten designs**, **All profiles**
 
 On the same private network, visit `https://epaper.local/` using the Pi hostname you chose. Try its IP address if local names are unavailable. The Pi creates its own HTTPS certificate. Before trusting it, compare the SHA-256 fingerprint with the one shown by the installer or the **Device** page over SSH. Some managed browsers block self-signed certificates. The SSH launcher works independently of browser certificate trust.
 
-Until a password is set, click **Show a code on the display**. Enter the eight digits on the physical e-paper screen after the next refresh. Each code expires in five minutes and can be used once. A signed-in session lasts up to 30 days. For a lost password use **Connect** over SSH and set a new password under **Device**. Keep this on your private network and avoid router port forwarding.
+Until a password is set, click **Show a code on the display**. Enter the eight digits on the physical e-paper screen after the next refresh. Each code expires in five minutes and can be used once. This gives 15 minutes to set a password. After upgrading, you may need a new code. Password sign-ins last up to 30 days. On the LAN, confirm your password again before browsing or taking Home Assistant stills. Camera confirmation lasts five minutes in that browser. For a lost password use **Connect** over SSH and set a new password under **Device**. Keep this on your private network and avoid router port forwarding.
 
 ## What stays on the device
 

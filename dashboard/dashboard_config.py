@@ -4,9 +4,9 @@ import copy
 import json
 import os
 import re
-import tempfile
 
 from dashboard import board_config, boards, dashboard_registry
+from dashboard.private_store import private_file
 
 CONFIG_FILENAME = 'dashboard_config.json'
 CONFIG_VERSION = 2
@@ -418,16 +418,10 @@ def load_config(base_dir, defaults):
 def save_config(base_dir, config, defaults):
     merged = merge_config(config, defaults)
     path = config_path(base_dir)
-    os.makedirs(base_dir, exist_ok=True)
-    fd, tmp_path = tempfile.mkstemp(prefix='.dashboard_config.', suffix='.json', dir=base_dir)
-    try:
-        with os.fdopen(fd, 'w', encoding='utf-8') as config_file:
-            json.dump(merged, config_file, indent=2)
-            config_file.write('\n')
-        os.replace(tmp_path, path)
-    finally:
-        if os.path.exists(tmp_path):
-            os.unlink(tmp_path)
+    os.makedirs(base_dir, mode=0o700, exist_ok=True)
+    with private_file(path) as config_file:
+        json.dump(merged, config_file, indent=2)
+        config_file.write('\n')
     return merged
 
 

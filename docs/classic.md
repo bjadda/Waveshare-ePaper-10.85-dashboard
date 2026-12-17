@@ -32,7 +32,7 @@ Open an SSH tunnel from your computer, replacing the user and hostname with your
 ssh -L 8080:127.0.0.1:8080 user@epaper.local "cd ~/dashboard && python3 config_server.py"
 ```
 
-Keep the SSH session open and browse to `http://127.0.0.1:8080` on your computer. The configurator can display API credentials, so keep it bound to localhost. The configurator writes `dashboard_config.json`, including dashboard profiles and per-region widget choices.
+Keep the SSH session open and browse to `http://127.0.0.1:8080` on your computer. The classic configurator has no login and only accepts loopback access. Anyone with local access can change settings. Saved credentials appear as blank fields. Keep a field empty to preserve it, or explicitly remove it. Changes are stored in `dashboard_config.json`. Close the tunnel and stop this server after setup.
 
 After saving, restart the service from a Pi shell.
 

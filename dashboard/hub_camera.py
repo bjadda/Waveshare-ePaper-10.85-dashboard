@@ -189,11 +189,24 @@ def _jpeg(data, mime):
 
 def request(app, handler, config, action, req):
     """Run only after Studio's auth, same-origin, revision and version checks."""
-    session = "loopback" if handler.server.local else app.ACCESS.key(handler.headers.get("Cookie", ""))
+    header = handler.headers.get("Cookie", "")
+    session = "loopback" if handler.server.local else app.ACCESS.key(header)
     version = (req["revision"], req["version"])
     keys = {"version", "revision"} if action == "cameras" else {"version", "revision", "id"}
+    if not handler.server.local and action == "cameras" and "password" in req:
+        keys.add("password")
     if not session or set(req) != keys:
         return 400, {"error": _RETRY}, "application/json"
+    if not handler.server.local:
+        # A pairing code can establish a short setup session but cannot unlock
+        # cameras. Require a recent password check for this browser alone.
+        access = app.ACCESS.confirm_camera(header, req.get("password"))
+        if access == "expired":
+            return 401, {"error": "Sign in first."}, "application/json"
+        if access != "ok":
+            if action == "cameras":
+                return 200, {"cameraAuth": access}, "application/json"
+            return 403, {"error": _RETRY}, "application/json"
     if not app.CHECK.acquire(blocking=False):
         return 429, {"error": "Wait for the previous connection check."}, "application/json"
     try:

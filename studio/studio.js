@@ -307,7 +307,7 @@ async function boot(){
     load(await api('config'));return
   }
   $('pending').hidden=true;$('login').hidden=false;$('pair').hidden=session.password;
-  $('loginGuide').textContent=session.password?'Use the password for this display.':'Request a one-time code on your e-paper display. You can set a password under Device after signing in.';
+  $('loginGuide').textContent=session.password?'Use the password for this display. Sign-in lasts up to 30 days.':'Request a one-time code on your display. Setup lasts 15 minutes. Set a password under Device to stay signed in.';
   $('entry').textContent=session.password?'Password':'Eight-digit code';
   if(!session.password){$('pass').inputMode='numeric';$('pass').autocomplete='one-time-code'}
 }
