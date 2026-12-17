@@ -159,3 +159,42 @@ class ZeroDisplayTests(unittest.TestCase):
         for spi in (hardware.SPI_M, hardware.SPI_S):
             spi.close.assert_called_once_with()
             self.assertEqual(spi.open.call_count, 2)
+
+    def test_shared_trigger_on_full_partial_and_clear_only_for_refresh(self):
+        pair = Mock()
+        panel = self.panel
+        frame = bytearray(170 * 480)
+        with patch.object(hardware.implementation, '_refresh_pair', pair), \
+                patch.object(hardware, 'digital_read', side_effect=[0,1]*3), \
+                patch.object(hardware, 'spi_writebyte_M') as master, \
+                patch.object(hardware, 'spi_writebyte_S') as slave:
+            panel.display(frame)
+            self.assertEqual(panel.last_trigger, 'synchronized')
+            panel.partFlag0 = panel.partFlag1 = 1
+            panel.display_Partial(frame, 0, 0, 1360, 480)
+            panel.Clear()
+            self.assertEqual(pair.refresh.call_args_list, [call(hardware.SPI_M)] * 3)
+            for send in (master, slave):
+                self.assertNotIn(call([0x12]), send.call_args_list)
+                self.assertIn(call([0x13]), send.call_args_list)
+
+    def test_trigger_failure_never_retries_sequentially(self):
+        pair = Mock()
+        pair.refresh.side_effect = OSError('select fault')
+        with patch.object(hardware.implementation, '_refresh_pair', pair), \
+                patch.object(hardware, 'spi_writebyte_M') as master, \
+                patch.object(hardware, 'spi_writebyte_S') as slave:
+            with self.assertRaises(OSError):
+                self.panel.TurnOnDisplay()
+            master.assert_not_called()
+            slave.assert_not_called()
+            self.assertIsNone(self.panel.last_trigger)
+
+    def test_separate_commands_when_shared_trigger_is_not_supported(self):
+        with patch.object(hardware.implementation, '_refresh_pair', None), \
+                patch.object(hardware, 'spi_writebyte_M') as master, \
+                patch.object(hardware, 'spi_writebyte_S') as slave:
+            self.panel.send_command_ALL(0x12)
+            master.assert_called_once_with([0x12])
+            slave.assert_called_once_with([0x12])
+            self.assertEqual(self.panel.last_trigger, 'separate')

@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 mock=$(mktemp -d "$PWD/mock-XXXXXXXX")
 trap 'if [[ $mock == "$PWD"/mock-???????? ]]; then rm -rf -- "$mock"; fi' EXIT
 mkdir -p "$mock/device"
-cp -R systemd check-startup.py "$mock/device/"
+cp -R systemd check-startup.py panel-off.py "$mock/device/"
 # Git Bash without elevated symlink privileges uses text files for the pointers.
 sed -e 's|^system=.*|system="$HOME/units"|' -e 's|^backups=.*|backups="$HOME/backups"|' \
     -e 's|^spi_ready().*|spi_ready() { return 0; }|' \
@@ -13,7 +13,8 @@ sed -e 's|^system=.*|system="$HOME/units"|' -e 's|^backups=.*|backups="$HOME/bac
 (
     cd "$mock"
     export HOME="$PWD/home"
-    mkdir -p dashboard fnt icons lib studio "$HOME"/{units/epaper-dashboard.service.d,states,dashboard/.venv/bin,eink}
+    mkdir -p dashboard fnt ink_assets icons lib/waveshare_epd studio "$HOME"/{units/epaper-dashboard.service.d,states,dashboard/.venv/bin,eink}
+    touch lib/waveshare_epd/zero_sync.py
     touch main.py paperboard.py studio_server.py config_server.py device/prepare.py
     echo 'original' >"$HOME/dashboard/dashboard_config.json"
     echo 'existing' >"$HOME/dashboard/token.json"
@@ -25,7 +26,7 @@ sed -e 's|^system=.*|system="$HOME/units"|' -e 's|^backups=.*|backups="$HOME/bac
     cat >"$HOME/dashboard/.venv/bin/python" <<'PY'
 #!/usr/bin/env bash
 case "$1" in
-    -c) exit 0 ;;
+        -c|studio/editor/build.py) exit 0 ;;
     device/prepare.py) echo 'migrated' >> dashboard_config.json ;;
     device/check-startup.py) test ! -f "$HOME/fail" ;;
     *) exit 99 ;;
@@ -41,6 +42,7 @@ PY
         echo 'install ok installed'
     }
     python3() {
+        if [[ $1 == -c && $2 == 'import qrcode' ]]; then return 0; fi
         [[ $1 == -m && $2 == venv && $3 == --system-site-packages && $4 == --without-pip ]] || exit 96
         mkdir -p "$5/bin"
         cp "$HOME/python" "$5/bin/python"
@@ -84,6 +86,7 @@ PY
     grep -q '^PAPERBOARD_STAGE 100 ' stages
     link="$HOME/paperboard/current"
     release=$(cat "$link")
+    [[ -f $release/lib/waveshare_epd/zero_sync.py && -f $release/device/panel-off.py ]]
     grep -q original "$release/dashboard_config.json"
     grep -q migrated "$release/dashboard_config.json"
     cmp "$release/token.json" "$HOME/dashboard/token.json"

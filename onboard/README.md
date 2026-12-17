@@ -46,6 +46,16 @@ For normal use, set the rotation to five minutes or longer. Dashboard changes us
 
 Paperboard splits the black-and-white frame from (0, 0) to (1360, 480), exclusive of the end coordinates, at x = 680. After BUSY releases, both old-image buffers are synchronized before the [power-off command](https://files.waveshare.com/wiki/10.85inch_e-Paper_HAT%2B/10.85inch_e-Paper.pdf#page=20). Each controller keeps its 85 bytes per row in standby. The original Zero W reinitializes partial mode before every partial update. Other supported Pis use power-on between partials. A transfer fault releases HAT power and forces a full refresh on retry.
 
+On a five-minute rotation, expect four partial minute updates, then a full refresh as the dashboard changes. On a longer hold the next update after five consecutive partials uses a full waveform. The full refresh helps clear ghosting. The partial waveform still covers the whole 1360 × 480 panel.
+
+#### Synchronized refresh
+
+Paperboard starts both halves with one shared refresh command on the original Pi Zero W Rev 1.1 with standard HAT+ wiring. This helps thin lines meet at the center. Full refreshes, partial updates and white clears use the same trigger. The driver still writes each half's own image separately.
+
+Keep SPI0 dedicated to the HAT. The display service checks for the two standard spidev endpoints and GPIO chip selects on BCM8 and BCM7. With access to `/dev/gpiomem`, it asserts both selects together, sends one `0x12` through SPI0.0 and releases the selects. If the service is killed mid-command, the independent stop hook switches off the HAT before releasing the interrupted selects. Paperboard checks for an unfinished transfer again before restoring power.
+
+The Zero 2 W, standalone scripts and unsupported setups retain separate triggers. To opt out, set `Environment=PAPERBOARD_SYNC_REFRESH=0` in the display service's systemd override and restart it. The local frame status in `/run/epaper-house/last.json` reports `refreshTrigger` as `synchronized` or `separate` after a successful dashboard update.
+
 ### If a refresh fails
 
 The display driver checks that BUSY goes low and then releases during a refresh. The transfer timeout is 30 seconds for a partial refresh and 35 seconds for a full refresh or clear. A fault drops the HAT power line before closing SPI. The display retries with a full initialization after one minute, three minutes, then fifteen minutes for continued failures.

@@ -50,6 +50,7 @@ class EPD:
         self.height = EPD_HEIGHT
         self.partFlag0 = 0
         self.partFlag1 = 0
+        self.last_trigger = None
 
     # Hardware reset
     def reset(self):
@@ -74,12 +75,22 @@ class EPD:
 
     def send_command_ALL(self, command):
         epdconfig.digital_write(self.dc_pin, 0)
+        if command == 0x12:
+            # Never send another trigger if the shared transaction failed.
+            # Let the transfer watchdog power down and retry with a full init.
+            self.last_trigger = None
+            shared = getattr(epdconfig, 'synchronized_refresh', None)
+            if shared is not None and shared():
+                self.last_trigger = 'synchronized'
+                return
         epdconfig.digital_write(self.cs_m_pin, 0)
         epdconfig.digital_write(self.cs_s_pin, 0)
         epdconfig.spi_writebyte_M([command])
         epdconfig.spi_writebyte_S([command])
         epdconfig.digital_write(self.cs_m_pin, 1)
-        epdconfig.digital_write(self.cs_s_pin, 0)
+        epdconfig.digital_write(self.cs_s_pin, 1)
+        if command == 0x12:
+            self.last_trigger = 'separate'
 
     def send_data_M(self, data):
         epdconfig.digital_write(self.dc_pin, 1)
