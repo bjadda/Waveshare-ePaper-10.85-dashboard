@@ -121,8 +121,13 @@ function hubOpen(){
  const n=(p,...groups)=>groups.length?count(...groups):live.filter(([,v])=>v.provider===p).length;
  const card=(key,title,icon,desc,configured,total,route=key)=>{
   const provider=hub.readings.providers[key],status=provider?.state;
-  const state=total?'live':configured?status==='reconnect'||status==='stale'?'warn':'pending':'off';
-  const note=total?total+' live':configured?status==='reconnect'||status==='stale'?hState(provider):'Check setup':'Connect';
+  let state='off',note='Connect';
+  if(total){state='live';note=total+' live'}
+  else if(configured){
+   if(['reconnect','stale','unavailable'].includes(status)){state='warn';note=hState(provider)}
+   else if(key==='roborock'){state='warn';note='Unavailable'}
+   else{state='pending';note='Check setup'}
+  }
   return '<button data-hb="'+route+'" class="hbCard" data-state="'+state+'"><i>'+ico(icon)+'</i><span><strong>'+safe(title)+'</strong><small>'+safe(desc)+'</small></span><em>'+safe(note)+'</em></button>'
  };
  const first=hub.setup||!hub.project;
@@ -131,7 +136,7 @@ function hubOpen(){
  '<div class="hbCards">'+card('homeassistant','Home Assistant','house',hub.ha.active?'Find devices and review mappings':'Pair once for all your home devices',hub.ha.active,n('homeassistant'),'ha')+
  card('github','GitHub','code',hub.github.repo||'Repository, issues and builds',hub.github.enabled,n('github'))+
  card('bambu','Bambu Lab','printer',hub.direct?'Local printer connection':'Up to two printers via Home Assistant',hub.direct,n('bambu','p1','p2'))+
- card('roborock','Roborock','vacuum','Cleaning, battery and maintenance',false,n('roborock','vacuum'))+
+  card('roborock','Roborock','vacuum','Cleaning, battery and maintenance',Object.entries(hub.bindings).some(([key,id])=>id&&hub.catalog[key]?.group==='vacuum'),n('roborock','vacuum'))+
  card('ev','Electric car','car','Battery, range and charging',false,count('ev'))+
  card('weather','Weather','sun','Local forecast and daylight',Boolean(hub.location.lat||hub.location.lon),n('weather'))+
  '</div><div class="hbLinks">'+hubButton('recommend','Suggested dashboards','bordered')+hubButton('import','Import profiles','bordered')+hubButton('download','Save profiles','bordered')+'<input type="file" id="hbFile" accept=".json,.html" hidden></div>'+
@@ -304,13 +309,20 @@ function selectHints(){
  }
  mapRows();hbStatus('Unique matches selected. Check the names, values and units before saving.')
 }
+const trialRunning=()=>hub.enabled&&hub.trialAt>0&&hub.started>Date.now()/1000;
+const trialNotice=()=> 'Quick test · Saved timing resumes at '+new Date(hub.started*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'});
 function confirmSend(){
- const p=activeProfile();
+ const p=activeProfile(),testing=trialRunning();
  hbPage('Apply to display',p.label+' · '+profileSummary(p),
   '<div class="hbSteps"><img alt="Preview on Pi" class="hbPaper" src="'+$('paper').toDataURL()+'">'+
   '<div class="hbOrder">'+p.order.map((k,i)=>'<div><b>'+String(i+1).padStart(2,'0')+' &nbsp; '+safe(pname(k))+'</b><span>'+(p.order.length===1?'Fixed':lengthOf(p,k)+' min')+'</span></div>').join('')+'</div>'+
   hubHint('Saves all profiles to the Pi and shows the active profile at the next refresh. Unavailable readings stay blank. The classic layouts remain available.')+
-  hubButton('send','Apply '+safe(p.label)+' to Pi','primary')+'</div>',null)
+  (testing?hubHint(trialNotice()+'. Apply now to stop the test and use your saved timing.'):'')+
+  hubButton('send',testing?'Apply and stop quick test':'Apply '+safe(p.label)+' to Pi','primary')+
+  (p.order.length>1&&hub.setup?hubHint('Apply once to finish setup. You can then run a 2-minute quick test.'):
+   p.order.length>1&&!testing?hubButton('trial','Apply with 2-minute quick test','bordered')+
+   hubHint('Quick test saves your profiles and shows each dashboard for 10 seconds. After 2 minutes the Pi automatically resumes your saved timing. Apply again to stop early.'):'')+
+  '</div>',null)
 }
 async function mutate(route,body){
  hbStatus('Checking and saving on the Pi…');
@@ -320,8 +332,8 @@ async function mutate(route,body){
  hub=updated;hFrames.clear();hubGroups();
  if(route==='apply'){
   sessionStorage.removeItem(piDraft);
-  $('saved').textContent='Saved on Pi · Waiting for next display refresh';
-  hb.close();toast('Saved to Pi · '+activeProfile().label);return
+  $('saved').textContent=trialRunning()?trialNotice():'Saved on Pi · Waiting for next display refresh';
+  hb.close();toast(trialRunning()?'Quick test · 10 seconds per dashboard for 2 minutes':'Saved to Pi · '+activeProfile().label);return
  }
  hubOpen();hbStatus(updated.retired===false?'Disconnected locally. Revoke the previous Paperboard session in Home Assistant.':'Saved. The Pi may take up to 90 seconds to collect new readings.');
  paint();refreshRail();
@@ -346,7 +358,9 @@ async function hbImport(file){
   if(!project?.sets?.length)throw Error('Choose a saved Paperboard profile export.');
   const clean=await hubRequest('/import',hAuth({project}));
   if(!confirm('Replace this browser draft with '+clean.project.sets.length+' imported profiles? Your display stays the same until you apply.'))return;
-  sessionStorage.setItem(piDraft,JSON.stringify({version:hub.version,project:clean.project}));location.replace('/editor');location.reload()
+  sessionStorage.setItem(piDraft,JSON.stringify({version:hub.version,project:clean.project,imported:true}));
+  window.history.replaceState(null,'','/editor');
+  location.reload()
  }catch(e){hbStatus(e.message,true)}
 }
 async function hbAction(id,b){
@@ -395,7 +409,14 @@ async function hbAction(id,b){
  case 'suggest':return selectHints();
  case 'moreSensors':hbLimit+=40;return mapRows();
  case 'saveMap':return mutate('bindings',{bindings:hbMap,labels:hbLabels});
- case 'send':return mutate('apply',{project:deviceProject()});
+ case 'send':case 'trial':{
+  const other=hb.querySelector(id==='trial'?'[data-hb="send"]':'[data-hb="trial"]');
+  if(other)other.disabled=true;
+  try{
+   syncSet();
+   return await mutate('apply',{project:deviceProject(),trial:id==='trial'})
+  }finally{if(other)other.disabled=false}
+ }
  case 'classic':if(confirm('Return the panel to the classic layout? Your visual profiles will stay saved.'))return mutate('classic',{});return;
  case 'download':return hbDownload();
  case 'import':$('hbFile').onchange=e=>hbImport(e.target.files[0]);return $('hbFile').click()
@@ -408,7 +429,11 @@ async function liveCheck(){
   const currentVersion=hub.version,old=hub.readings.ts,data=await hubRequest('/readings');
   if(currentVersion!==hub.version)return;
   hub.readings=data;
-  if(data.frame?.visual&&data.frame.rendered>=hub.started&&hub.enabled&&!sessionStorage.getItem(piDraft))$('saved').textContent='On display · '+(D.profiles[data.frame.profile]?pname(data.frame.profile):'Visual profile')+' · '+ago(data.frame.rendered);
+  if(hub.enabled&&JSON.parse(sessionStorage.getItem(piDraft)||'null')?.version!==hub.version){
+   if(trialRunning())$('saved').textContent=trialNotice();
+   else if(data.frame?.visual&&data.frame.rendered>=hub.started)$('saved').textContent='On display · '+(D.profiles[data.frame.profile]?pname(data.frame.profile):'Visual profile')+' · '+ago(data.frame.rendered);
+   else if(hub.trialAt)$('saved').textContent='Saved timing resumed · Waiting for next display refresh'
+  }
   if(old!==data.ts||data.ts&&Date.now()/1000-data.ts>180){
     hubGroups();paint();refreshRail();if(hb.open&&$('hbBody').querySelector('.hbSummary'))hubOpen()
   }
@@ -432,10 +457,11 @@ function mountHub(){
  if(!onPi)return;
  document.querySelector('#fieldHint span').textContent='Readings come from your Pi. Use Connections to link another sensor. A dash means no current value.';
  $('demoBtn').onclick=hubOpen;$('demoBtn').setAttribute('aria-label','Connections · Integration Hub');
- $('saved').textContent=hub.enabled?'Saved on Pi':'Draft · Apply to show this profile';
+ const draft=JSON.parse(sessionStorage.getItem(piDraft)||'null'),hasDraft=draft&&draft.version===hub.version;
+ $('saved').textContent=hasDraft?(draft.imported?'Imported draft':'Draft')+' · Apply to update the display':trialRunning()?trialNotice():hub.enabled?'Saved on Pi':'Draft · Apply to show this profile';
  $('projectBox').querySelector('small').textContent='Includes layouts, timing and display settings. Credentials and live readings stay on the Pi.';
  for(const x of $$('[data-dtab=sample]'))x.hidden=true;
  hubGroups();
  setInterval(liveCheck,15000);document.addEventListener('visibilitychange',liveCheck);
- if(location.hash==='#connections'||hub.setup||!hub.project&&!sessionStorage.getItem(piDraft))hubOpen()
+ if(location.hash==='#connections'||!hasDraft&&(hub.setup||!hub.project))hubOpen()
 }

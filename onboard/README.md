@@ -26,6 +26,10 @@ The Pi collects home and system readings about once per minute. GitHub and weath
 
 Use **Save profiles** and **Import profiles** to transfer layouts. Earlier editable Paperboard HTML exports are accepted. Only project data is read from them. Browser drafts on the Pi remain in the current tab until you apply. Offline exports use example data and a canvas renderer. Typography and artwork can differ from the Pi preview. Exports can contain personal titles and pictures. PNG and screen snapshots include visible values.
 
+### Test a rotation
+
+After setup, include at least two dashboards in the active profile and choose **Apply to display → Apply with 2-minute quick test**. The Pi saves your profiles, then advances every 10 seconds for two minutes, even if you close the browser. It restarts at the first dashboard using the saved durations. Applying normally also ends a test early. A full refresh halfway through and another at the end help clear residual ink. Data collection continues on its regular schedule.
+
 ## Optional GitHub App for distributors
 
 Register a GitHub App with device flow enabled and the read permissions above. Install it on the desired repositories. Store the **public client ID** in `~/paperboard/keys/github-client-id` on the Pi, readable only by the display user. Reload Connections. App installation and user authorization are separate. Device flow renews tokens on the Pi. Keep app private keys and shared client secrets out of installers. See [GitHub device flow](https://docs.github.com/en/apps/creating-github-apps/writing-code-for-a-github-app/building-a-cli-with-a-github-app) and [token renewal](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/refreshing-user-access-tokens).
