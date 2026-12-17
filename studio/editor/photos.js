@@ -11,6 +11,18 @@ function photoChoices(){
  const today=photoFor('daily-album');
  return [...SCENES,...(today?[{id:'daily-album',group:'Mine',name:'Daily album',src:today.src}]:[]),...state.photos]
 }
+function previewPng(src){
+ const prefix='data:image/png;base64,';
+ if(typeof src!=='string'||!src.startsWith(prefix+'iVBORw0KGgo')||src.length>4000000)return '';
+ const payload=src.slice(prefix.length);
+ if(payload.length%4!==0||!/^[a-zA-Z0-9+/]+={0,2}$/.test(payload))return '';
+ return 'data:image/png;base64,'+encodeURIComponent(payload);
+}
+function picturePreview(key){
+ // A library item selects an asset by ID. Only built-in scenes can use SVG.
+ const scene=SCENES.find(item=>item.id===key);
+ return scene?scene.src:previewPng(photoFor(key)?.src);
+}
 async function getPhotoArt(t,dark,date){
  const p=photoFor(t.asset,date);if(!p)return null;
  if(!artCache.has(p.id))artCache.set(p.id,getImage(p.src).catch(()=>null));
